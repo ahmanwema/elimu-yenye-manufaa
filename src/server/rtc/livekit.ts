@@ -72,6 +72,15 @@ export function createLiveKitProvider(env: LiveKitEnv = getLiveKitEnv()): RtcPro
       }
     },
 
+    async listIdentities(room) {
+      try {
+        return (await rooms.listParticipants(room)).map((p) => p.identity);
+      } catch (error) {
+        if (isNotFound(error)) return [];
+        throw error;
+      }
+    },
+
     async closeRoom(room) {
       try {
         await rooms.deleteRoom(room);

@@ -42,6 +42,9 @@ export function createFakeRtcProvider() {
       calls.push({ op: "remove", room, identity });
       present.get(room)?.delete(identity);
     },
+    async listIdentities(room) {
+      return [...(present.get(room) ?? [])];
+    },
     async closeRoom(room) {
       calls.push({ op: "close", room });
       present.delete(room);

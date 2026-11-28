@@ -46,7 +46,10 @@ import { cookies } from "next/headers";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { getRtcProvider } from "@/server/rtc";
 import { DomainError } from "@/server/services/errors";
-import { issueAudioToken, sessionIdOfOwnConnection, sessionIdOfParticipant, syncSessionAudio } from "@/server/services/live-audio";
+import { closeMyStaleConnections, issueAudioToken, sessionIdOfOwnConnection, sessionIdOfParticipant, syncSessionAudio } from "@/server/services/live-audio";
+import { redirect } from "next/navigation";
+import type { Actor } from "@/server/authz/policy";
+import { resolveLocale } from "@/i18n/config";
 import { getCurrentActor } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { field, runAsActor, toResultCode } from "./run";
@@ -215,19 +218,31 @@ export async function generateSessionsAction(_prev: ActionResult, formData: Form
   });
 }
 
+// Starting a lesson takes the teacher straight into it (owner, 2026-11-28): the session starts,
+// the teacher joins from this browser, and the browser goes to the live page, where audio starts.
 export async function startAdHocSessionAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  return runAsActor(async (db, actor) => {
-    await startAdHocSession(db, actor, {
+  const result = await runAsActor(async (db, actor) => {
+    const sessionId = await startAdHocSession(db, actor, {
       classId: field(formData, "classId"),
       durationMinutes: optionalInt(formData, "durationMinutes") ?? undefined,
       title: optionalText(formData, "title"),
       recordingEnabled: checked(formData, "recordingEnabled"),
     });
+    await joinAndRemember(db, actor, sessionId);
+    return sessionId;
   });
+  if (result.status === "ok" && result.data) redirect(`/${localeOf(formData)}/live/${result.data}`);
+  return result.status === "error" ? result : { status: "ok" };
 }
 
 export async function startSessionAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
-  return runAsActor((db, actor) => startSession(db, actor, { sessionId: field(formData, "sessionId") }));
+  const sessionId = field(formData, "sessionId");
+  const result = await runAsActor(async (db, actor) => {
+    await startSession(db, actor, { sessionId });
+    await joinAndRemember(db, actor, sessionId as string);
+  });
+  if (result.status === "ok") redirect(`/${localeOf(formData)}/live/${sessionId}`);
+  return result;
 }
 
 export async function endSessionAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
@@ -261,17 +276,34 @@ async function syncAudio(db: PrismaClient, sessionId: string | null, leftConnect
   if (rtc && sessionId) await syncSessionAudio(db, rtc, sessionId, leftConnectionIds);
 }
 
+/** Locale of the page that submitted the form (hidden field), for redirects. */
+function localeOf(formData: FormData) {
+  return resolveLocale(field(formData, "locale"));
+}
+
+/**
+ * Joins the session from THIS browser and remembers the connection in a cookie. Connections of
+ * the caller that the media server no longer sees are closed first, so a tab closed earlier does
+ * not turn this device into a view-only one.
+ */
+async function joinAndRemember(db: PrismaClient, actor: Actor, sessionId: string | undefined) {
+  const rtc = getRtcProvider();
+  if (rtc) await closeMyStaleConnections(db, actor, rtc, sessionId);
+  const joined = await joinSession(db, actor, { sessionId });
+  (await cookies()).set(deviceCookie(sessionId as string), joined.connectionId, {
+    httpOnly: true,
+    // Secure everywhere except a plain-http local origin (a Secure cookie is not sent there).
+    secure: process.env.NODE_ENV === "production" && !(process.env.SITE_URL ?? "").startsWith("http://"),
+    sameSite: "lax",
+    path: "/",
+    maxAge: 12 * 60 * 60,
+  });
+  return joined;
+}
+
 export async function joinSessionAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   return runAsActor(async (db, actor) => {
-    const sessionId = field(formData, "sessionId");
-    const joined = await joinSession(db, actor, { sessionId });
-    (await cookies()).set(deviceCookie(sessionId as string), joined.connectionId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 12 * 60 * 60,
-    });
+    await joinAndRemember(db, actor, field(formData, "sessionId"));
   });
 }
 

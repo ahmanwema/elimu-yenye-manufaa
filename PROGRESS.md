@@ -786,3 +786,26 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   every 5 s (`router.refresh()`, paused while the tab is hidden; the audio room stays connected). Raised hands
   are listed first, earliest first. Verified locally against DEV: 2 refreshes in 12 s on the live page, no error.
   A stop-gap until change notifications (media plan M2/M3).
+
+## 2026-11-28 — Owner flow: one or two clicks into the lesson
+
+- Owner: too many steps. New flow:
+  - **Teacher:** "Start lesson" on the class page starts the session, joins it from this browser and opens the
+    live page; audio connects by itself with the microphone on.
+  - **Student:** "Enter class" opens the live page; it joins by itself (`LiveAutoJoin`), audio connects by
+    itself, one big "✋ Ask to speak"; when the teacher allows it, the microphone turns on by itself (owner
+    choice) and LiveKit still enforces the permission.
+  - Live page: board area first (placeholder until M3), audio bar, then the teacher's participant list with
+    one "Let speak / Mute" button per student (askers first), everything else under "More".
+- Before joining, the caller's own connections that LiveKit no longer sees (older than 60 s) are closed
+  (`closeMyStaleConnections`, `RtcProvider.listIdentities`) so a closed tab does not make the new device
+  view-only. Stop-gap until the M2 webhook.
+- Bugs found while verifying locally against DEV and fixed:
+  - pooled connections closed by the transaction pooler failed the next query (P1017): `idleTimeoutMillis`
+    10 s, `connectionTimeoutMillis` 10 s;
+  - `LiveRefresh` started a refresh every 5 s even when a render took longer, each one superseding the last,
+    so the page never updated: a refresh now starts only after the previous one finished;
+  - the device cookie is `Secure` except on a plain-http local origin.
+- Verified locally (production build, DEV, owner account): opening the live page joins and the audio bar
+  reaches "connected" with no server error. Tests: 14 in `live-audio.test.ts` (2 new), unit 309; lint,
+  typecheck, build green.

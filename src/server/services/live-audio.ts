@@ -4,7 +4,7 @@ import type { Actor } from "@/server/authz/policy";
 import { AuthorizationError } from "@/server/authz/policy";
 import { audioGrantFor, identityForConnection, roomNameForSession, type AudioGrant, type RtcProvider } from "@/server/rtc/rtc";
 import { DomainError } from "./errors";
-import { getMyDeviceCapabilities, type SessionOptions } from "./live-sessions";
+import { getMyDeviceCapabilities, leaveSession, type SessionOptions } from "./live-sessions";
 
 /**
  * Live Class audio (media plan M1, A154). The live-session services decide; this module makes the
@@ -146,4 +146,33 @@ export async function sessionIdOfOwnConnection(db: PrismaClient, actor: Actor, c
   if (!c) return null;
   if (c.participant.profileId !== actor.profileId) throw new AuthorizationError();
   return c.sessionId;
+}
+
+/** A device that got a token may take a few seconds to appear in the room; never treat it as gone sooner. */
+export const PRESENCE_GRACE_MS = 60_000;
+
+/**
+ * Before joining: closes the caller's OWN connections to this session that the media server no
+ * longer sees (a closed tab, a phone that left) so they do not hold the PRIMARY slot and turn the
+ * new device into a view-only one. Only connections older than PRESENCE_GRACE_MS are considered;
+ * each is closed through leaveSession, so promotion, grants and attendance follow the usual rules.
+ * Stop-gap until the LiveKit webhook (media plan M2).
+ */
+export async function closeMyStaleConnections(db: PrismaClient, actor: Actor, rtc: RtcProvider, sessionId: unknown, options: SessionOptions = {}) {
+  const parsed = z.uuid().safeParse(sessionId);
+  if (!parsed.success) return 0;
+  const now = options.now ?? new Date();
+  const open = await db.liveSessionConnection.findMany({
+    where: { sessionId: parsed.data, disconnectedAt: null, connectedAt: { lt: new Date(now.getTime() - PRESENCE_GRACE_MS) }, participant: { profileId: actor.profileId } },
+    select: { id: true },
+  });
+  if (open.length === 0) return 0;
+  const present = new Set(await rtc.listIdentities(roomNameForSession(parsed.data)));
+  let closed = 0;
+  for (const c of open) {
+    if (present.has(identityForConnection(c.id))) continue;
+    await leaveSession(db, actor, { connectionId: c.id }, { now });
+    closed++;
+  }
+  return closed;
 }

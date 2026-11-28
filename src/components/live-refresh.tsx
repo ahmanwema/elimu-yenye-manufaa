@@ -1,37 +1,39 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useTransition } from "react";
 
 /**
  * Keeps the live class page current while a session is LIVE: re-renders the server component
- * every few seconds, so a teacher sees a student arrive or raise a hand without reloading, and a
- * student sees a mic or whiteboard grant. Client state survives a refresh (the audio room stays
- * connected). Paused while the tab is hidden. A stop-gap until the page listens to changes
- * (media plan M2/M3); every render still re-authorizes on the server.
+ * every few seconds, so a teacher sees a student arrive or ask to speak without reloading, and a
+ * student sees a mic grant. Client state survives a refresh (the audio room stays connected).
+ * Paused while the tab is hidden. A stop-gap until the page listens to changes (media plan M3).
+ *
+ * A refresh is only started when the previous one has finished: a render can take longer than
+ * the interval (distant database), and a refresh started on top of a pending one supersedes it,
+ * so the page would never update at all (seen 2026-11-28).
  */
 export function LiveRefresh({ intervalMs = 5000 }: { intervalMs?: number }) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const pendingRef = useRef(false);
   useEffect(() => {
-    let timer: ReturnType<typeof setInterval> | null = null;
-    const start = () => {
-      if (timer === null) timer = setInterval(() => router.refresh(), intervalMs);
+    pendingRef.current = pending;
+  }, [pending]);
+
+  useEffect(() => {
+    const tick = () => {
+      if (document.hidden || pendingRef.current) return;
+      pendingRef.current = true;
+      startTransition(() => router.refresh());
     };
-    const stop = () => {
-      if (timer !== null) clearInterval(timer);
-      timer = null;
-    };
+    const timer = setInterval(tick, intervalMs);
     const onVisibility = () => {
-      if (document.hidden) stop();
-      else {
-        router.refresh();
-        start();
-      }
+      if (!document.hidden) tick();
     };
-    if (!document.hidden) start();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      stop();
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [router, intervalMs]);

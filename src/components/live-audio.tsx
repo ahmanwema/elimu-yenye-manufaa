@@ -8,40 +8,47 @@ import { format } from "@/i18n/dictionaries";
 import { audioTokenAction } from "@/server/actions/live-class";
 
 type Labels = Dictionary["live"]["audio"];
-type Status = "idle" | "connecting" | "connected" | "reconnecting" | "closed";
+type Status = "connecting" | "connected" | "reconnecting" | "closed";
 
 /**
- * Class audio for THIS device's connection (media plan M1). The server decides everything: the
- * token says whether the microphone may be published, and the media server enforces later
- * changes (a revoked student is unpublished by LiveKit itself). This component only shows the
- * state and lets a permitted speaker mute or unmute.
+ * Class audio for THIS device's connection (media plan M1; owner flow 2026-11-28). It connects by
+ * itself when the page opens: a teacher starts speaking at once, a student hears the teacher at
+ * once. When the server lets a student speak (after "ask to speak"), the microphone turns on by
+ * itself; when that permission is withdrawn, LiveKit unpublishes it (server-enforced) and the
+ * control disappears. The server decides everything: the token says whether the microphone may be
+ * published, and only the media server can widen it later.
  *
- * "Join audio" is a deliberate click: browsers only play sound after a user gesture.
+ * Browsers may refuse to PLAY sound before the person has touched the page; then one large
+ * "tap to listen" button appears.
  */
 export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { connectionId: string; viewOnly: boolean; labels: Labels; resultMessages: Record<string, string> }) {
   const router = useRouter();
   const roomRef = useRef<Room | null>(null);
   const sinkRef = useRef<HTMLDivElement>(null);
-  const [status, setStatus] = useState<Status>("idle");
+  const [status, setStatus] = useState<Status>("connecting");
   const [message, setMessage] = useState<string | null>(null);
   const [canPublish, setCanPublish] = useState(false);
   const [micOn, setMicOn] = useState(false);
   const [speakers, setSpeakers] = useState<string[]>([]);
   const [soundBlocked, setSoundBlocked] = useState(false);
 
-  const disconnect = useCallback(() => {
-    roomRef.current?.disconnect();
-    roomRef.current = null;
-  }, []);
+  const setMic = useCallback(async (room: Room, on: boolean) => {
+    try {
+      await room.localParticipant.setMicrophoneEnabled(on);
+      setMicOn(on);
+      if (on) setMessage(null);
+    } catch (error) {
+      setMicOn(false);
+      setMessage(error instanceof DOMException && error.name === "NotAllowedError" ? labels.micDenied : labels.failed);
+    }
+  }, [labels]);
 
-  useEffect(() => disconnect, [disconnect]);
-
-  async function join() {
+  const connect = useCallback(async () => {
     setStatus("connecting");
     setMessage(null);
     const result = await audioTokenAction(connectionId);
     if (result.status !== "ok" || !result.data) {
-      setStatus("idle");
+      setStatus("closed");
       setMessage(result.status === "error" ? (resultMessages[result.code] ?? labels.failed) : labels.failed);
       return;
     }
@@ -64,8 +71,11 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
         if (participant !== room.localParticipant) return;
         const allowed = participant.permissions?.canPublish ?? false;
         setCanPublish(allowed);
-        if (!allowed) setMicOn(false);
-        router.refresh(); // the page shows the matching business state (mic badge, hand)
+        // Allowed to speak = the student asked to: open the microphone at once. Withdrawn: LiveKit
+        // has already unpublished it; just reflect that.
+        if (allowed && !viewOnly) void setMic(room, true);
+        else setMicOn(false);
+        router.refresh();
       })
       .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
         roomRef.current = null;
@@ -81,64 +91,70 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
 
     try {
       await room.connect(result.data.url, result.data.token);
-      await room.startAudio();
-      setSoundBlocked(!room.canPlaybackAudio);
-      setCanPublish(room.localParticipant.permissions?.canPublish ?? result.data.canPublishMicrophone);
       setStatus("connected");
+      try {
+        await room.startAudio();
+      } catch {
+        // Needs a touch first; the "tap to listen" button handles it.
+      }
+      setSoundBlocked(!room.canPlaybackAudio);
+      const allowed = room.localParticipant.permissions?.canPublish ?? result.data.canPublishMicrophone;
+      setCanPublish(allowed);
+      if (allowed && !viewOnly) await setMic(room, true); // a teacher speaks from the start
     } catch {
       roomRef.current = null;
-      setStatus("idle");
+      setStatus("closed");
       setMessage(labels.failed);
     }
-  }
+  }, [connectionId, labels, resultMessages, router, setMic, viewOnly]);
 
-  async function toggleMic() {
-    const room = roomRef.current;
-    if (!room) return;
-    try {
-      await room.localParticipant.setMicrophoneEnabled(!micOn);
-      setMicOn(!micOn);
-      setMessage(null);
-    } catch (error) {
-      setMessage(error instanceof DOMException && error.name === "NotAllowedError" ? labels.micDenied : labels.failed);
-    }
+  // The page re-renders every few seconds (LiveRefresh) with fresh label objects, which gives
+  // `connect` a new identity. The room must NOT follow that: connect once on mount, disconnect on
+  // unmount only. The ref always holds the latest `connect` for the manual "reconnect" button.
+  const connectRef = useRef(connect);
+  useEffect(() => {
+    connectRef.current = connect;
+  });
+  useEffect(() => {
+    void connectRef.current(); // connecting on arrival is the point (no "join audio" step)
+    return () => {
+      roomRef.current?.disconnect();
+      roomRef.current = null;
+    };
+  }, []);
+
+  async function unlockSound() {
+    await roomRef.current?.startAudio();
+    setSoundBlocked(!(roomRef.current?.canPlaybackAudio ?? false));
   }
 
   const live = status === "connected" || status === "reconnecting";
 
   return (
-    <div className="live-audio">
+    <div className="live-audio" aria-live="polite">
       <div ref={sinkRef} hidden />
-      {live ? (
-        <>
-          <p className={status === "reconnecting" ? "chip chip-warning" : "chip chip-success"} role="status">
-            {status === "reconnecting" ? labels.reconnecting : labels.connected}
-          </p>
-          <p className="muted" aria-live="polite">
-            {speakers.length ? format(labels.speaking, { names: speakers.join(", ") }) : labels.nobodySpeaking}
-          </p>
-          <p className="muted">{viewOnly ? labels.viewOnly : canPublish ? labels.canSpeak : labels.listenOnly}</p>
-          <div className="row">
-            {canPublish ? (
-              <button type="button" className={micOn ? "button button-primary" : "button button-secondary"} aria-pressed={micOn} onClick={toggleMic}>
-                {micOn ? labels.micOn : labels.micOff}
-              </button>
-            ) : null}
-            {soundBlocked ? (
-              <button type="button" className="button button-primary" onClick={() => roomRef.current?.startAudio().then(() => setSoundBlocked(false))}>
-                {labels.enableSound}
-              </button>
-            ) : null}
-            <button type="button" className="button button-secondary" onClick={disconnect}>
-              {labels.leave}
-            </button>
-          </div>
-        </>
-      ) : (
-        <button type="button" className="button button-primary" onClick={join} disabled={status === "connecting"}>
-          {status === "connecting" ? labels.joining : labels.join}
+      {soundBlocked && live ? (
+        <button type="button" className="button button-primary button-lg live-unlock" onClick={() => void unlockSound()}>
+          {labels.tapToListen}
         </button>
-      )}
+      ) : null}
+      <div className="live-audio-bar">
+        <span className={status === "connected" ? "chip chip-success" : status === "closed" ? "chip chip-danger" : "chip chip-warning"} role="status">
+          {status === "connected" ? labels.connected : status === "reconnecting" ? labels.reconnecting : status === "connecting" ? labels.joining : labels.disconnected}
+        </span>
+        {live ? <span className="muted">{speakers.length ? format(labels.speaking, { names: speakers.join(", ") }) : labels.nobodySpeaking}</span> : null}
+        {live && canPublish && !viewOnly ? (
+          <button type="button" className={micOn ? "button button-primary button-sm" : "button button-secondary button-sm"} aria-pressed={micOn} onClick={() => roomRef.current && void setMic(roomRef.current, !micOn)}>
+            {micOn ? labels.micOn : labels.micOff}
+          </button>
+        ) : null}
+        {status === "closed" ? (
+          <button type="button" className="button button-primary button-sm" onClick={() => void connect()}>
+            {labels.reconnect}
+          </button>
+        ) : null}
+      </div>
+      {live && viewOnly ? <p className="muted">{labels.viewOnly}</p> : null}
       {message ? (
         <p role="alert" className="muted">
           {message}

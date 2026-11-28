@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthorizationError } from "@/server/authz/policy";
 import { createScheduledSession, endSession, grantMic, joinSession, leaveSession, removeParticipant, revokeMic, startSession } from "@/server/services/live-sessions";
-import { AudioSyncError, issueAudioToken, storedAudioGrant, syncSessionAudio } from "@/server/services/live-audio";
+import { AudioSyncError, closeMyStaleConnections, issueAudioToken, storedAudioGrant, syncSessionAudio } from "@/server/services/live-audio";
 import { createFakeRtcProvider } from "@/server/rtc/fake";
 import { roomNameForSession, type RtcProvider } from "@/server/rtc/rtc";
 import { actor, createTestPrisma } from "../db/prisma";
@@ -146,6 +146,27 @@ describe("room sync follows the database", () => {
     await grantMic(db, await as(U.teacherA), { participantId: x.participantId }, When(62));
     const failing: RtcProvider = { ...rtc, setPublish: async () => Promise.reject(new Error("vendor down")) };
     await expect(syncSessionAudio(db, failing, sessionId)).rejects.toBeInstanceOf(AudioSyncError);
+  });
+});
+
+describe("stale connections before joining (owner flow 2026-11-28)", () => {
+  it("a device the media server no longer sees is closed, so a new device becomes PRIMARY", async () => {
+    const { rtc, sessionId, room, x } = await liveRoom();
+    await rtc.removeFromRoom(room, x.connectionId); // the tab was closed without "leave"
+    expect(await closeMyStaleConnections(db, await as(U.studentX), rtc, sessionId, When(63))).toBe(1);
+    const again = await joinSession(db, await as(U.studentX), { sessionId }, When(63));
+    expect(again.mode).toBe("PRIMARY");
+  });
+
+  it("a device still in the room, or one that just joined, is left alone; nobody else's is touched", async () => {
+    const { rtc, sessionId, room, x, s1 } = await liveRoom();
+    expect(await closeMyStaleConnections(db, await as(U.studentX), rtc, sessionId, When(63))).toBe(0); // still present
+    await rtc.removeFromRoom(room, x.connectionId);
+    expect(await closeMyStaleConnections(db, await as(U.studentX), rtc, sessionId, { now: new Date(at(61).getTime() + 30_000) })).toBe(0); // within the grace period
+    await rtc.removeFromRoom(room, s1.connectionId);
+    expect(await closeMyStaleConnections(db, await as(U.studentX), rtc, sessionId, When(63))).toBe(1); // only the caller's own
+    const open = await db.liveSessionConnection.findUnique({ where: { id: s1.connectionId }, select: { disconnectedAt: true } });
+    expect(open?.disconnectedAt).toBeNull();
   });
 });
 

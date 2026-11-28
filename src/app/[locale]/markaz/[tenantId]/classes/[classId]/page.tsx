@@ -429,6 +429,7 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
               <p className="muted">{l.adHocNote}</p>
               <ActionForm action={startAdHocSessionAction} submitLabel={l.startNow} pendingLabel={loading} messages={results}>
                 <input type="hidden" name="classId" value={cls.id} />
+                <input type="hidden" name="locale" value={locale} />
                 <label htmlFor="aDur">{l.duration}</label>
                 <input id="aDur" name="durationMinutes" type="number" min={1} max={1440} defaultValue={60} />
                 <label htmlFor="aTitle">{l.sessionTitle}</label>
@@ -466,6 +467,7 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
                   {s.status === "SCHEDULED" && canStartOrEndSession(actor, sctx) ? (
                     <ActionForm action={startSessionAction} submitLabel={l.start} pendingLabel={loading} messages={results} inline>
                       <input type="hidden" name="sessionId" value={s.id} />
+                      <input type="hidden" name="locale" value={locale} />
                     </ActionForm>
                   ) : null}
                   {s.status === "LIVE" && canStartOrEndSession(actor, sctx) ? (

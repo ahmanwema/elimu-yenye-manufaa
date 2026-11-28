@@ -29,7 +29,15 @@ export function poolMax(value = process.env.DB_POOL_MAX): number {
 
 export function getDb(): PrismaClient {
   if (!globalForPrisma.prisma) {
-    const adapter = new PrismaPg({ connectionString: getServerEnv().DATABASE_URL, max: poolMax() });
+    const adapter = new PrismaPg({
+      connectionString: getServerEnv().DATABASE_URL,
+      max: poolMax(),
+      // The transaction pooler closes connections that sit idle; a pooled client it already
+      // closed fails the next query with P1017 "Server has closed the connection" (seen
+      // 2026-11-28). Release idle clients well before that, and fail fast when connecting.
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 10_000,
+    });
     globalForPrisma.prisma = new PrismaClient({ adapter, transactionOptions: TRANSACTION_OPTIONS });
   }
   return globalForPrisma.prisma;

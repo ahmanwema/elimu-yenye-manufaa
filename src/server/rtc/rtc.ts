@@ -29,6 +29,8 @@ export interface RtcProvider {
   removeFromRoom(room: string, identity: string): Promise<void>;
   /** Closes the room for everyone. A missing room is not an error. */
   closeRoom(room: string): Promise<void>;
+  /** Identities connected to the room right now (empty for a missing room). Presence check only. */
+  listIdentities(room: string): Promise<string[]>;
 }
 
 export type AudioTokenRequest = {
