@@ -51,6 +51,8 @@ import { redirect } from "next/navigation";
 import type { Actor } from "@/server/authz/policy";
 import { resolveLocale } from "@/i18n/config";
 import { listWhiteboardStrokes, storeWhiteboardStroke, type StoredStroke } from "@/server/services/whiteboard";
+import { autoStartRecording, beginRecordingChunk, finishRecordingChunk, prepareAutoRecording, recordsLessons } from "@/server/services/session-audio";
+import { createSupabaseObjectStorage } from "@/server/storage/supabase-storage";
 import { getCurrentActor } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { field, runAsActor, toResultCode } from "./run";
@@ -223,13 +225,18 @@ export async function generateSessionsAction(_prev: ActionResult, formData: Form
 // the teacher joins from this browser, and the browser goes to the live page, where audio starts.
 export async function startAdHocSessionAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const result = await runAsActor(async (db, actor) => {
+    const classId = field(formData, "classId");
+    // A160: in an Option C Markaz every lesson is recorded (the service re-checks Option C).
+    const cls = classId && /^[0-9a-f-]{36}$/i.test(classId) ? await db.class.findUnique({ where: { id: classId }, select: { tenantId: true } }) : null;
+    const record = checked(formData, "recordingEnabled") || (cls ? await recordsLessons(db, cls.tenantId) : false);
     const sessionId = await startAdHocSession(db, actor, {
-      classId: field(formData, "classId"),
+      classId,
       durationMinutes: optionalInt(formData, "durationMinutes") ?? undefined,
       title: optionalText(formData, "title"),
-      recordingEnabled: checked(formData, "recordingEnabled"),
+      recordingEnabled: record,
     });
     await joinAndRemember(db, actor, sessionId);
+    await autoStartRecording(db, actor, sessionId);
     return sessionId;
   });
   if (result.status === "ok" && result.data) redirect(`/${localeOf(formData)}/live/${result.data}`);
@@ -239,8 +246,10 @@ export async function startAdHocSessionAction(_prev: ActionResult, formData: For
 export async function startSessionAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   const sessionId = field(formData, "sessionId");
   const result = await runAsActor(async (db, actor) => {
+    if (sessionId && /^[0-9a-f-]{36}$/i.test(sessionId)) await prepareAutoRecording(db, actor, sessionId);
     await startSession(db, actor, { sessionId });
     await joinAndRemember(db, actor, sessionId as string);
+    await autoStartRecording(db, actor, sessionId as string);
   });
   if (result.status === "ok") redirect(`/${localeOf(formData)}/live/${sessionId}`);
   return result;
@@ -436,4 +445,17 @@ export async function whiteboardStoreAction(input: unknown): Promise<ActionResul
 
 export async function whiteboardStrokesAction(sessionId: string, afterSeq?: number): Promise<ActionResult<StoredStroke[]>> {
   return asActorQuiet((db, actor) => listWhiteboardStrokes(db, actor, { sessionId, afterSeq }));
+}
+
+// --- Session audio for replay (media plan M6, A160) ------------------------------------------------
+// Called by the recording teacher's browser for each piece of about a minute. No page refresh.
+
+export async function recordingChunkBeginAction(input: unknown): Promise<ActionResult<{ chunkId: string; uploadUrl: string; mimeType: string }>> {
+  return asActorQuiet((db, actor) => beginRecordingChunk(db, createSupabaseObjectStorage(), actor, input));
+}
+
+export async function recordingChunkFinishAction(input: unknown): Promise<ActionResult> {
+  return asActorQuiet(async (db, actor) => {
+    await finishRecordingChunk(db, createSupabaseObjectStorage(), actor, input);
+  });
 }

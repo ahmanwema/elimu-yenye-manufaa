@@ -1665,3 +1665,6 @@ code {
   align-content: center;
   padding: var(--space-3);
 }
+.replay-scrub {
+  inline-size: 100%;
+}

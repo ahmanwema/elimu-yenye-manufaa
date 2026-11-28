@@ -33,6 +33,7 @@ import { getDb } from "@/server/db";
 import { DomainError } from "@/server/services/errors";
 import { getLiveSessionView } from "@/server/services/live-sessions";
 import { whiteboardWriters } from "@/server/services/whiteboard";
+import { recorderPlan } from "@/server/services/session-audio";
 import { activeSessionRecording, listSessionRecordings } from "@/server/services/session-recording";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -100,6 +101,8 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
   const boardWrite = Boolean(onPrimary && (can.authorWhiteboard || (isStudent && me?.admission === "ADMITTED" && me?.whiteboardGrantedAt)));
   const boardClear = Boolean(onPrimary && can.authorWhiteboard);
   const writers = live && thisDevice ? await whiteboardWriters(db, session.id) : [];
+  // M6 (A160): the recording teacher's primary device records the lesson audio for the replay.
+  const recorder = onPrimary && can.authorWhiteboard ? await recorderPlan(db, actor, session.id) : null;
 
   // Owner flow (2026-11-28): the classroom first (board, audio, one control each) and everything
   // else under "More". Every control is still a server action that re-authorizes.
@@ -111,6 +114,7 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
           <h1 className="page-title">{session.className}</h1>
           {live ? <span className="badge badge-danger">● {dict.dashboard.liveNow}</span> : <span className="badge badge-muted">{l.sessionStatuses[session.status]}</span>}
           {session.title ? <span className="muted">{session.title}</span> : null}
+          {live && view.recording.inProgress ? <span className="badge badge-warning">● {l.recordingBadge}</span> : null}
           {can.startOrEnd && session.status === "SCHEDULED" && session.startOpen ? (
             <ActionForm action={startSessionAction} submitLabel={l.start} pendingLabel={loading} messages={results} inline>
               <input type="hidden" name="sessionId" value={session.id} />
@@ -150,7 +154,7 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
 
       {audioReady && thisDevice ? (
         isLiveKitConfigured() ? (
-          <LiveAudio connectionId={thisDevice.id} viewOnly={thisDevice.mode === "VIEW_ONLY"} labels={l.audio} resultMessages={results} />
+          <LiveAudio connectionId={thisDevice.id} viewOnly={thisDevice.mode === "VIEW_ONLY"} labels={l.audio} resultMessages={results} recorder={recorder} />
         ) : (
           <p className="muted">{l.audio.notConfigured}</p>
         )

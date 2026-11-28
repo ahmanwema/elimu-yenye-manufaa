@@ -6,6 +6,7 @@ import { ConnectionState, DisconnectReason, Room, RoomEvent, Track, type LocalPa
 import type { Dictionary } from "@/i18n/dictionaries";
 import { format } from "@/i18n/dictionaries";
 import { audioTokenAction } from "@/server/actions/live-class";
+import { useSessionRecorder, type RecorderPlan } from "./use-session-recorder";
 
 type Labels = Dictionary["live"]["audio"];
 type Status = "connecting" | "connected" | "reconnecting" | "closed";
@@ -21,7 +22,20 @@ type Status = "connecting" | "connected" | "reconnecting" | "closed";
  * Browsers may refuse to PLAY sound before the person has touched the page; then one large
  * "tap to listen" button appears.
  */
-export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { connectionId: string; viewOnly: boolean; labels: Labels; resultMessages: Record<string, string> }) {
+export function LiveAudio({
+  connectionId,
+  viewOnly,
+  labels,
+  resultMessages,
+  recorder = null,
+}: {
+  connectionId: string;
+  viewOnly: boolean;
+  labels: Labels;
+  resultMessages: Record<string, string>;
+  /** Only for the recording teacher's primary device (M6). */
+  recorder?: RecorderPlan | null;
+}) {
   const router = useRouter();
   const roomRef = useRef<Room | null>(null);
   const sinkRef = useRef<HTMLDivElement>(null);
@@ -31,6 +45,8 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
   const [micOn, setMicOn] = useState(false);
   const [speakers, setSpeakers] = useState<string[]>([]);
   const [soundBlocked, setSoundBlocked] = useState(false);
+  const [connectedRoom, setConnectedRoom] = useState<Room | null>(null);
+  useSessionRecorder(connectedRoom, status === "connected" || status === "reconnecting", recorder, connectionId);
 
   /**
    * Phones switch their audio into "call" mode when the microphone starts, which can pause or
@@ -104,6 +120,7 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
       })
       .on(RoomEvent.Disconnected, (reason?: DisconnectReason) => {
         roomRef.current = null;
+        setConnectedRoom(null);
         setStatus("closed");
         setMicOn(false);
         setSpeakers([]);
@@ -117,6 +134,7 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
     try {
       await room.connect(result.data.url, result.data.token);
       setStatus("connected");
+      setConnectedRoom(room);
       try {
         await room.startAudio();
       } catch {

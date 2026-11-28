@@ -589,11 +589,36 @@ model Recording {
   segments         RecordingSegment[]
   extractedClips   CorrectionAudioClip[]
   deletionRequests MediaDeletionRequest[]
+  audioChunks      RecordingAudioChunk[]
 
   @@unique([id, tenantId])
   @@index([tenantId, status])
   @@index([liveSessionId])
   @@map("recordings")
+}
+
+/// One piece of a live session's audio, recorded in the recording teacher's browser and uploaded
+/// as its own playable file (media plan M6, A160). Pieces follow each other: `startOffsetMs` is
+/// the time from the recording's start. Server-only; uploads go to the private recordings bucket
+/// with a server-generated key and a short-lived signed URL, and count only once finalized
+/// (the server checks what was stored).
+model RecordingAudioChunk {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  recordingId      String    @map("recording_id") @db.Uuid
+  seq              Int
+  startOffsetMs    Int       @map("start_offset_ms")
+  durationMs       Int?      @map("duration_ms")
+  mimeType         String    @map("mime_type")
+  storageObjectKey String    @unique @map("storage_object_key")
+  byteSize         Int?      @map("byte_size")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  finalizedAt      DateTime? @map("finalized_at") @db.Timestamptz(6)
+
+  recording Recording @relation(fields: [recordingId, tenantId], references: [id, tenantId], onDelete: Restrict)
+
+  @@unique([recordingId, seq])
+  @@map("recording_audio_chunks")
 }
 
 /// Why a participant's audio may or may not be included in recorded media. Live

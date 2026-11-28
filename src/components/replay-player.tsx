@@ -1,0 +1,205 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/**
+ * Lesson replay (media plan M6b, A160): the board redraws itself in time with the lesson audio,
+ * like a video, but built from the stored strokes and the audio pieces, so it stays light on a
+ * phone. Without audio (lesson not recorded) the board still replays on its own clock.
+ */
+
+type Tool = "PEN" | "ERASER" | "CLEAR";
+export type ReplayStroke = { seq: number; page: number; tool: Tool; color: string | null; width: number | null; points: [number, number][]; atMs: number };
+export type ReplayPiece = { seq: number; startMs: number; durationMs: number; url: string; mimeType: string };
+export type ReplayLabels = { play: string; pause: string; page: string; prevPage: string; nextPage: string; noAudio: string; empty: string };
+
+const DRAW_MS = 400; // a stroke appears over the last 0.4 s before its time
+const COLOR = "#13203a";
+
+function fmt(ms: number) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: { pieces: ReplayPiece[]; strokes: ReplayStroke[]; durationMs: number; hasAudio: boolean; labels: ReplayLabels }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [t, setT] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const tRef = useRef(0);
+  const piece = useRef(-1);
+  const clock = useRef({ wall: 0, t: 0 });
+  const raf = useRef<number | null>(null);
+  // The animation loop schedules itself through this ref (always the latest tick).
+  const tickRef = useRef<() => void>(() => {});
+  const loop = () => {
+    raf.current = requestAnimationFrame(() => tickRef.current());
+  };
+
+  // Page starts: the replay time of the first stroke after each CLEAR.
+  const pageStarts = [0, ...strokes.filter((s) => s.tool === "CLEAR").map((s) => s.atMs + 1)];
+  const pageAt = (ms: number) => pageStarts.filter((p) => p <= ms).length;
+
+  const draw = useCallback(
+    (ms: number) => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) return;
+      const W = canvas.width;
+      const H = canvas.height;
+      ctx.clearRect(0, 0, W, H);
+      const visible = strokes.filter((s) => s.atMs - DRAW_MS <= ms);
+      let start = 0;
+      visible.forEach((s, i) => {
+        if (s.tool === "CLEAR" && s.atMs <= ms) start = i + 1;
+      });
+      for (const s of visible.slice(start)) {
+        if (s.tool === "CLEAR" || s.points.length === 0) continue;
+        const share = Math.min(1, Math.max(0, (ms - (s.atMs - DRAW_MS)) / DRAW_MS));
+        const pts = s.points.slice(0, Math.max(1, Math.ceil(s.points.length * share)));
+        ctx.save();
+        ctx.globalCompositeOperation = s.tool === "ERASER" ? "destination-out" : "source-over";
+        ctx.strokeStyle = s.color ?? COLOR;
+        ctx.fillStyle = s.color ?? COLOR;
+        ctx.lineWidth = Math.max(1, (s.width ?? 0.004) * W);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        if (pts.length === 1) {
+          ctx.arc(pts[0][0] * W, pts[0][1] * H, ctx.lineWidth / 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
+          for (const [x, y] of pts.slice(1)) ctx.lineTo(x * W, y * H);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    },
+    [strokes],
+  );
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const canvas = canvasRef.current;
+    if (!wrap || !canvas) return;
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      const w = wrap.clientWidth;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(((w * 9) / 16) * dpr);
+      canvas.style.height = `${(w * 9) / 16}px`;
+      draw(tRef.current);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(wrap);
+    resize();
+    return () => observer.disconnect();
+  }, [draw]);
+
+  const pieceAt = useCallback((ms: number) => pieces.findIndex((p) => ms >= p.startMs && ms < p.startMs + Math.max(1, p.durationMs)), [pieces]);
+
+  const show = useCallback(
+    (ms: number) => {
+      tRef.current = ms;
+      setT(ms);
+      draw(ms);
+    },
+    [draw],
+  );
+
+  const stopAudio = () => {
+    audioRef.current?.pause();
+    piece.current = -1;
+  };
+
+  const tick = useCallback(() => {
+    raf.current = null;
+    const a = audioRef.current;
+    let now: number;
+    if (piece.current >= 0 && a && !a.paused) now = pieces[piece.current].startMs + a.currentTime * 1000;
+    else now = clock.current.t + (performance.now() - clock.current.wall);
+    const idx = pieceAt(now);
+    if (idx >= 0 && idx !== piece.current && a) {
+      piece.current = idx;
+      a.src = pieces[idx].url;
+      a.currentTime = Math.max(0, (now - pieces[idx].startMs) / 1000);
+      void a.play().catch(() => setPlaying(false));
+    }
+    if (now >= durationMs) {
+      stopAudio();
+      show(durationMs);
+      setPlaying(false);
+      return;
+    }
+    show(now);
+    loop();
+  }, [durationMs, pieceAt, pieces, show]);
+  useEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
+
+  const play = () => {
+    const from = tRef.current >= durationMs ? 0 : tRef.current;
+    clock.current = { wall: performance.now(), t: from };
+    piece.current = -1;
+    setPlaying(true);
+    if (raf.current === null) loop();
+  };
+  const pause = () => {
+    if (raf.current !== null) cancelAnimationFrame(raf.current);
+    raf.current = null;
+    stopAudio();
+    setPlaying(false);
+  };
+  const seek = (ms: number) => {
+    const wasPlaying = playing;
+    pause();
+    show(Math.min(durationMs, Math.max(0, ms)));
+    if (wasPlaying) play();
+  };
+
+  // A piece ended: keep the clock running from its end (a gap, then the next piece).
+  const onEnded = () => {
+    const p = pieces[piece.current];
+    if (p) clock.current = { wall: performance.now(), t: p.startMs + p.durationMs };
+    piece.current = -1;
+  };
+
+  useEffect(() => () => {
+    if (raf.current !== null) cancelAnimationFrame(raf.current);
+  }, []);
+
+  if (strokes.length === 0 && !hasAudio) return <p className="empty-state">{labels.empty}</p>;
+  const page = pageAt(t);
+
+  return (
+    <div className="live-board replay">
+      <div ref={wrapRef} className="board-canvas-wrap">
+        <canvas ref={canvasRef} className="board-canvas" />
+      </div>
+      <audio ref={audioRef} onEnded={onEnded} preload="auto" hidden />
+      <div className="board-toolbar row">
+        <button type="button" className="button button-primary button-sm" onClick={playing ? pause : play}>
+          {playing ? labels.pause : labels.play}
+        </button>
+        <span className="muted">
+          {fmt(t)} / {fmt(durationMs)}
+        </span>
+        <button type="button" className="button button-secondary button-sm" disabled={page <= 1} onClick={() => seek(pageStarts[page - 2] ?? 0)}>
+          {labels.prevPage}
+        </button>
+        <span className="muted">{labels.page.replace("{page}", String(page))}</span>
+        <button type="button" className="button button-secondary button-sm" disabled={page >= pageStarts.length} onClick={() => seek(pageStarts[page] ?? durationMs)}>
+          {labels.nextPage}
+        </button>
+      </div>
+      <input type="range" className="replay-scrub" min={0} max={Math.max(1, durationMs)} step={250} value={t} onChange={(e) => seek(Number(e.target.value))} aria-label={labels.play} />
+      {!hasAudio ? <p className="muted">{labels.noAudio}</p> : null}
+    </div>
+  );
+}

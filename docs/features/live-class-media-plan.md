@@ -99,7 +99,7 @@ changing any of those rules: the database stays the authority, the vendors only 
 | **M3 — Whiteboard** ✅ done 2026-11-28 (DEV migration 27 applied) | Migration 26 (ADDITIVE): `live_whiteboard_strokes` + `live_whiteboard_access()` + `realtime.messages` policies. Canvas component, stroke protocol, ordering, persistence, re-sync, clear/undo by the teacher, student write grant. | Owner: authorize the migration and its DEV apply. |
 | **M4 — Classroom layout** ✅ first version 2026-11-28 (owner one-click flow) | Teacher view: board takes the screen, compact toolbar, participant drawer. Student view: board + hand / mic button. Phone: fullscreen board, bottom controls. i18n sw/en/ar, RTL (the board itself is never mirrored). | — |
 | **M5 — Verification** | Unit tests (token grants per role/device, stroke ordering, gap detection, webhook idempotency); real-DEV tests for the Realtime policies; manual two-device test (PC teacher + phone student) on Wi-Fi **and 4G**. | Owner: one phone for the manual test. |
-| **M6 — Board replay with audio** | Teacher-voice egress to Supabase Storage, replay player that redraws strokes in time with the audio (§6 Q1). | Owner: Q1a, Q1b; Option C enabled for the Markaz. |
+| **M6 — Board replay with audio** ✅ code done 2026-11-28 (A160; DEV migration 28 + bucket pending) | Teacher-voice egress to Supabase Storage, replay player that redraws strokes in time with the audio (§6 Q1). | Owner: Q1a, Q1b; Option C enabled for the Markaz. |
 
 Each phase ends with `npm run check`, build, a PROGRESS.md entry, and a commit/push only when authorized.
 
@@ -203,3 +203,20 @@ message quotas. Recording egress is not part of this phase.
   LiveKit's resume window is closed; its page re-joins by itself (LiveAutoJoin) on the next refresh.
 - **Owner action:** LiveKit Cloud → Settings → Webhooks → add `https://elimu-yenye-manufaa.vercel.app/api/livekit/webhook`,
   signing key = this project's API key.
+
+## 10. M6 as built (2026-11-28, A160)
+
+- **Recording:** in an Option C Markaz, starting a lesson puts it in recording-enabled mode (`prepareAutoRecording`,
+  `recordsLessons`) and starts the whole-session recording at once (`autoStartRecording`; a recording problem never
+  blocks the lesson). Badge "● This lesson is recorded" for everyone.
+- **Capture (teacher's browser):** `use-session-recorder.ts` mixes, with Web Audio, the teacher's microphone, the
+  other teaching roles and only the students `recorderPlan` lists (consent at capture, A125), and records one-minute
+  pieces (WebM/Opus, or MP4/AAC on Safari). Each piece is reserved first (`beginRecordingChunk`: the server fixes its
+  offset with its own clock and signs an upload URL to the private `recordings` bucket), uploaded, then confirmed
+  (`finishRecordingChunk` checks the stored size). Migration `20261128000200_recording_audio_chunks`.
+- **Replay:** `/[locale]/live/[sessionId]/replay` (`session-replay.ts`): after the lesson, class readers (A120) get
+  the audio pieces (signed, 2 h) and every stroke with its time; `replay-player.tsx` redraws the board in time with
+  the audio (each stroke drawn over 0.4 s), play / pause, scrubber, previous / next page. Revoked / rejected / deleted
+  recordings: board only. Parents: no. "▶ Replay" on the class page for ended lessons (students now see ended lessons).
+- **Limits:** a browser closed abruptly loses at most the current piece; the teacher's page must stay open for the
+  audio to be recorded; strokes appear at the time they were stored (end of the stroke), not point by point.

@@ -441,9 +441,10 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
             </div>
           </>
         ) : null}
-        {upcoming.length === 0 && (view.staff ? past.length === 0 : true) ? <p className="muted">{l.noSessions}</p> : null}
+        {upcoming.length === 0 && (view.staff ? past.length === 0 : !past.some((p) => p.status === "ENDED")) ? <p className="muted">{l.noSessions}</p> : null}
         <ul className="list">
-          {[...upcoming, ...(view.staff ? past : [])].map((s) => {
+          {/* Students also see ended lessons, for their replay (M6b, A160). */}
+          {[...upcoming, ...(view.staff ? past : past.filter((p) => p.status === "ENDED"))].map((s) => {
             const sctx = sessionCtx(s.substituteProfileId);
             return (
               <li key={s.id}>
@@ -456,6 +457,11 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
                     <span className="muted">
                       {l.substitute}: {name(s.substitute.displayName)}
                     </span>
+                  ) : null}
+                  {s.status === "ENDED" ? (
+                    <a className="button button-secondary button-sm" href={`/${locale}/live/${s.id}/replay`}>
+                      {dict.live.replay.link}
+                    </a>
                   ) : null}
                   {s.status === "SCHEDULED" || s.status === "LIVE" ? (
                     <a className={s.status === "LIVE" ? "button button-primary button-sm" : "button button-secondary button-sm"} href={`/${locale}/live/${s.id}`}>

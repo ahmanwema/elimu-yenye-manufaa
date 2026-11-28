@@ -68,3 +68,14 @@ export function newRecordingObjectKey(): string {
 export function newRecordingSegmentObjectKey(): string {
   return newObjectKey("segments");
 }
+
+/** M6 (A160): a live session's audio, recorded in the teacher's browser, one file per piece. */
+export function newRecordingAudioObjectKey(): string {
+  return newObjectKey("session-audio");
+}
+/** Browsers record Opus in WebM (Chrome, Firefox, Android) or AAC in MP4 (Safari, iPhone). */
+export const RECORDING_AUDIO_MIME_TYPES = ["audio/webm", "audio/mp4", "audio/ogg"] as const;
+/** Same ceiling as a correction clip (10 MiB); a minute of speech is well under 1 MiB. */
+export const MAX_RECORDING_AUDIO_CHUNK_BYTES = 10 * 1024 * 1024;
+/** Length of one piece. Engineering default, not a business rule. */
+export const RECORDING_AUDIO_CHUNK_MS = 60_000;

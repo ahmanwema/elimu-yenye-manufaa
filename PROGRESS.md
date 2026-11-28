@@ -841,3 +841,15 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - Local check: unsigned and badly signed POSTs → 401, GET → 405, a POST signed with the real secret → 200 (unknown
   device, nothing changed).
 - Pending: the owner adds the webhook URL in LiveKit Cloud; then a real "close the tab" test.
+
+## 2026-11-28 — M6: automatic lesson recording and the replay with sound (A160)
+
+- Details in docs/features/live-class-media-plan.md §10; decision A160. Tests: `tests/services/session-audio.test.ts`
+  (14: automatic start / no Option C / scheduled lesson, piece reserve-upload-confirm with server-clock offsets,
+  conflicts, formats, size, own teacher + own connection only, last piece after the end, consent-based mix list,
+  replay readers / parents and other Markaz refused / not before the end / revoked audio hides, unconfirmed
+  pieces). Full suite **941/941 in 52 files**; lint, typecheck, build green.
+- DEV (owner-approved): migration `20261128000200_recording_audio_chunks` applied, `compare-schema.mjs` → "No
+  differences" (37 tables / 426 columns / 205 constraints / 119 indexes / 36 enums / 14 policies / 14 functions /
+  8 triggers / 74 grants); private bucket `recordings` created (10 MiB, audio/webm, audio/mp4, audio/ogg); Option C
+  for Home Madrasa requested and enabled through the normal services as the owner's account (audited).

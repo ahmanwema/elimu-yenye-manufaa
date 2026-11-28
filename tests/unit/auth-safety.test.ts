@@ -130,6 +130,8 @@ describe("server action surface", () => {
       "audioTokenAction",
       "whiteboardStoreAction",
       "whiteboardStrokesAction",
+      "recordingChunkBeginAction",
+      "recordingChunkFinishAction",
       "leaveSessionAction",
       "raiseHandAction",
       "lowerHandAction",
