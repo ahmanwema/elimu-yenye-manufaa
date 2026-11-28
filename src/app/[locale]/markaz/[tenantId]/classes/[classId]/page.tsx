@@ -117,6 +117,7 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
   const waitlist = view.enrollments.filter((e) => e.effectiveStatus === "WAITLISTED");
   const upcoming = view.sessions.filter((s) => s.status === "SCHEDULED" || s.status === "LIVE").reverse();
   const past = view.sessions.filter((s) => s.status === "ENDED" || s.status === "CANCELLED");
+  const liveNow = view.sessions.find((s) => s.status === "LIVE") ?? null;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: displayTz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
   return (
@@ -133,6 +134,18 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
       <h1 className="page-title">{cls.name}</h1>
       {cls.description ? <p className="muted">{cls.description}</p> : null}
       {!tzSet ? <p role="alert" className="callout">{l.timezoneRequired}</p> : null}
+      {/* A session in progress is the one thing a student opens this page for: put the way in first. */}
+      {liveNow ? (
+        <div className="card next-class">
+          <p className="row">
+            <span className="badge badge-danger">● {dict.dashboard.liveNow}</span>
+            <strong>{liveNow.title ?? l.sessionKinds[liveNow.kind]}</strong>
+          </p>
+          <a className="button button-primary button-lg" href={`/${locale}/live/${liveNow.id}`}>
+            {dict.dashboard.enterClass}
+          </a>
+        </div>
+      ) : null}
       {view.myAccess ? <p className="callout">{format(l.myAccess, { state: l.enrollmentStates[view.myAccess] })}</p> : null}
       {view.staff ? (
         <p className="muted">
@@ -443,7 +456,11 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
                       {l.substitute}: {name(s.substitute.displayName)}
                     </span>
                   ) : null}
-                  {s.status === "SCHEDULED" || s.status === "LIVE" ? <a href={`/${locale}/live/${s.id}`}>{l.enter}</a> : null}
+                  {s.status === "SCHEDULED" || s.status === "LIVE" ? (
+                    <a className={s.status === "LIVE" ? "button button-primary button-sm" : "button button-secondary button-sm"} href={`/${locale}/live/${s.id}`}>
+                      {l.enter}
+                    </a>
+                  ) : null}
                 </p>
                 <div className="row">
                   {s.status === "SCHEDULED" && canStartOrEndSession(actor, sctx) ? (

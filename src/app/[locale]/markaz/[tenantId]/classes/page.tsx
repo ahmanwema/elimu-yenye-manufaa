@@ -12,6 +12,7 @@ import { getDb } from "@/server/db";
 import { getTenant } from "@/server/data/tenants";
 import { getTenantClassSettings, listActiveTeachers, listClasses } from "@/server/services/classes";
 import { listPaymentSubmissions } from "@/server/services/enrollments";
+import { timeZoneOptions } from "@/lib/timezone";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getDictionary()).live.classesTitle, robots: { index: false } };
@@ -57,6 +58,8 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
   ]);
   const name = (n: string | null | undefined) => n ?? dict.markaz.unnamed;
   const dateFmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: settings.timezone ?? "UTC" }); // display only (A131)
+  // Offsets in the labels are for the current date (display only).
+  const tzOptions = admin ? timeZoneOptions(new Date(), settings.timezone) : { common: [], all: [] };
   const ceiling = (n: number | null) => (n === null ? l.noCeiling : String(n));
 
   return (
@@ -153,7 +156,26 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
           <ActionForm action={setTimezoneAction} submitLabel={l.timezoneSave} pendingLabel={dict.common.loading} messages={dict.results} inline>
             <input type="hidden" name="tenantId" value={tenant.id} />
             <label htmlFor="tz" className="visually-hidden">{l.timezoneLabel}</label>
-            <input id="tz" name="timezone" defaultValue={settings.timezone ?? ""} maxLength={64} required dir="ltr" placeholder={l.timezoneLabel} />
+            {/* A pick list, not free text: every option is a valid IANA zone (A131 still validates on the server). */}
+            <select id="tz" name="timezone" defaultValue={settings.timezone ?? ""} required dir="ltr">
+              <option value="" disabled>
+                {l.timezonePick}
+              </option>
+              <optgroup label={l.timezoneCommon}>
+                {tzOptions.common.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={l.timezoneAll}>
+                {tzOptions.all.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
           </ActionForm>
         </section>
       ) : null}

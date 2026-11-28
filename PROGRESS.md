@@ -747,3 +747,14 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   did nothing. The start-now form is now always visible with its button. No session had been created on DEV;
   the service starts ad hoc sessions fine with no Markaz time zone (reproduced on PGlite). A page opened
   before a deploy also cannot submit its forms until reloaded.
+
+## 2026-11-28 — First real audio test PASSED (M1)
+
+- Owner test on the deployed app with DEV data: the teacher (AMAN WEMA) started an ad hoc session of the open
+  class "lugha"; the owner's student account joined and **the audio was heard** — the first end-to-end
+  LiveKit audio between two devices in the product. Not yet reported: mic grant to the student, revoke
+  enforcement, latency, quality, 4G.
+- Markaz "Home Madrasa" time zone set by the owner: `Africa/Dar_es_Salaam`.
+- Follow-ups made the same day (local, not yet committed): the Markaz time zone is now a pick list (East
+  Africa first, every IANA zone with its current UTC offset; `timeZoneOptions` + tests); the class page shows
+  a large "Ingia darasani" button when a session is LIVE, and session links are buttons.

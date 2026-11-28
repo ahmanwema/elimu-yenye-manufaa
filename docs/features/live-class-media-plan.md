@@ -165,6 +165,7 @@ message quotas. Recording egress is not part of this phase.
 - `src/components/live-audio.tsx` (client): "Join audio" (user gesture for autoplay), connection state,
   who is speaking, mute/unmute only when the server allowed publishing, "turn on sound" when the browser
   blocks playback, messages for removed / room closed / joined elsewhere / mic blocked.
+- **Owner test 2026-11-28:** audio heard end to end (teacher → student) on the deployed app.
 - **Known limits until M2:** a closed tab stays "connected" in our tables until Leave or the webhook
   (M2); a membership or enrollment that lapses mid-session is enforced at the next token, not
   instantly; `closeStaleSessions` (not scheduled) does not close the LiveKit room — LiveKit closes an

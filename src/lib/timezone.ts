@@ -93,3 +93,43 @@ export function addLocalDays(localDate: string, days: number): string {
   const next = new Date(Date.UTC(d.year, d.month - 1, d.day + days));
   return next.toISOString().slice(0, 10);
 }
+
+/** Zones the Markaz Admin most likely wants, shown first (East Africa and neighbours). */
+export const COMMON_TIME_ZONES = [
+  "Africa/Dar_es_Salaam",
+  "Africa/Nairobi",
+  "Africa/Kampala",
+  "Africa/Kigali",
+  "Africa/Bujumbura",
+  "Africa/Mogadishu",
+  "Indian/Comoro",
+  "Africa/Addis_Ababa",
+  "Africa/Lubumbashi",
+  "Africa/Maputo",
+  "Asia/Riyadh",
+  "Asia/Dubai",
+] as const;
+
+/** "UTC+3", "UTC−5:30", "UTC" — the zone's offset at `at` (display only). */
+export function utcOffsetLabel(timeZone: string, at: Date): string {
+  const part = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" }).formatToParts(at).find((p) => p.type === "timeZoneName");
+  const raw = part?.value ?? "GMT";
+  return raw === "GMT" || raw === "GMT+0" ? "UTC" : raw.replace("GMT", "UTC").replace("-", "−");
+}
+
+export type TimeZoneOption = { value: string; label: string };
+
+/**
+ * Options for the Markaz time-zone picker: the common East African zones first, then every
+ * zone the runtime knows. Each label shows the place and its current offset. A saved zone the
+ * list does not contain is kept as the first option so it is never silently replaced.
+ */
+export function timeZoneOptions(at: Date, current?: string | null): { common: TimeZoneOption[]; all: TimeZoneOption[] } {
+  const known = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [...COMMON_TIME_ZONES];
+  const label = (z: string) => `${z.replaceAll("_", " ")} (${utcOffsetLabel(z, at)})`;
+  const commonSet = new Set<string>(COMMON_TIME_ZONES);
+  const common = COMMON_TIME_ZONES.filter(isValidTimeZone).map((z) => ({ value: z, label: label(z) }));
+  const all = known.filter((z) => !commonSet.has(z)).map((z) => ({ value: z, label: label(z) }));
+  if (current && isValidTimeZone(current) && !commonSet.has(current) && !known.includes(current)) all.unshift({ value: current, label: label(current) });
+  return { common, all };
+}
