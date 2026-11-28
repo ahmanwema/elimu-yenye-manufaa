@@ -775,3 +775,14 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - Verified locally with 6543 + pool 3: home, platform, account, Markaz, classes, class "lugha", finance and
   the LIVE session page all load for the owner, server log clean. **Vercel's `DATABASE_URL` must be changed
   by the owner** (5432 → 6543) for the deployed app.
+- Deployed app verified after the owner changed Vercel's `DATABASE_URL` to 6543 and redeployed: all owner
+  pages load (signed-in check of 9 pages).
+
+## 2026-11-28 — Live page refreshes itself
+
+- Owner test: a student raised a hand but the teacher saw no way to grant the mic. The grant button existed in
+  "Participants", but the page never updated: the teacher saw neither the student nor the hand without reloading.
+- `src/components/live-refresh.tsx`: while the session is LIVE (or the waiting room is open) the page re-renders
+  every 5 s (`router.refresh()`, paused while the tab is hidden; the audio room stays connected). Raised hands
+  are listed first, earliest first. Verified locally against DEV: 2 refreshes in 12 s on the live page, no error.
+  A stop-gap until change notifications (media plan M2/M3).

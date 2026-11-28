@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { LiveAudio } from "@/components/live-audio";
+import { LiveRefresh } from "@/components/live-refresh";
 import { isLiveKitConfigured } from "@/env";
 import { format } from "@/i18n/dictionaries";
 import { getDictionary, getLocale } from "@/i18n/server";
@@ -101,6 +102,7 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
         {session.title ? ` — ${session.title}` : null}
       </p>
       {session.status === "SCHEDULED" ? <p className="muted">{session.waitingRoomOpen ? l.waitingRoom : l.notOpenYet}</p> : null}
+      {session.status === "LIVE" || session.waitingRoomOpen ? <LiveRefresh /> : null}
 
       {audioReady && thisDevice ? (
         <section className="card" aria-labelledby="audio">
@@ -230,7 +232,10 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
             <p className="muted">{l.noParticipants}</p>
           ) : (
             <ul className="list">
-              {view.participants.map((p) => (
+              {/* Raised hands first, earliest first: the teacher answers them in order. */}
+              {[...view.participants]
+                .sort((a, b) => (a.handRaisedAt?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.handRaisedAt?.getTime() ?? Number.MAX_SAFE_INTEGER))
+                .map((p) => (
                 <li key={p.id} className="row">
                   <strong>{name(p.profile.displayName)}</strong>
                   <span className="muted">{l.participantRoles[p.role]}</span>
