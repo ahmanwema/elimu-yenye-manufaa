@@ -14,9 +14,22 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 // Supabase eu-central-1: ~230 ms per round trip, which exceeded Prisma's 5 s default.
 export const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 20_000 } as const;
 
+/**
+ * Connections ONE server instance may open (node-postgres pool `max`, default 10). On Vercel many
+ * instances run at once and each has its own pool, so the Supabase pooler's client limit (15 in
+ * session mode) was exhausted by a single page that runs its queries in parallel (2026-11-28).
+ * Keep this small and point DATABASE_URL at the TRANSACTION pooler (port 6543), where a
+ * connection is held only for one query or one transaction. Every statement here is
+ * transaction-scoped (FOR UPDATE inside $transaction), which transaction mode supports.
+ */
+export function poolMax(value = process.env.DB_POOL_MAX): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : 3;
+}
+
 export function getDb(): PrismaClient {
   if (!globalForPrisma.prisma) {
-    const adapter = new PrismaPg({ connectionString: getServerEnv().DATABASE_URL });
+    const adapter = new PrismaPg({ connectionString: getServerEnv().DATABASE_URL, max: poolMax() });
     globalForPrisma.prisma = new PrismaClient({ adapter, transactionOptions: TRANSACTION_OPTIONS });
   }
   return globalForPrisma.prisma;

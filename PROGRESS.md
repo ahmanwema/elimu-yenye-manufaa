@@ -758,3 +758,20 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - Follow-ups made the same day (local, not yet committed): the Markaz time zone is now a pick list (East
   Africa first, every IANA zone with its current UTC offset; `timeZoneOptions` + tests); the class page shows
   a large "Ingia darasani" button when a session is LIVE, and session links are buttons.
+
+## 2026-11-28 — Server errors on the owner's account: database pooler client limit
+
+- Symptom (owner, deployed app): "This page couldn't load" on several pages for the owner's account.
+- Reproduced locally against DEV (production build, owner signed in through `scripts/dev-signin-link.mjs`,
+  A147): `/sw/account` and `/sw/markaz/<id>` failed with Prisma P2039 / `EMAXCONNSESSION max clients reached
+  in session mode - max clients are limited to pool_size: 15`. Every data function the pages call succeeded
+  on its own; the pages run many queries in parallel, each pool defaulted to 10 connections, and every
+  Vercel instance has its own pool against a session pooler limited to 15 clients in total. The owner's
+  account holds the most roles, so its pages run the most queries.
+- Fix: `src/server/db.ts` caps the pool per instance (`DB_POOL_MAX`, default 3, `poolMax()` + unit test), and
+  `DATABASE_URL` must use the **transaction pooler (port 6543)**; all statements are transaction-scoped
+  (`FOR UPDATE` inside `$transaction`), which transaction mode supports. `DIRECT_URL` (migrations) stays on
+  the session pooler. Local `.env.local` changed accordingly (port only); `.env.example` documents it.
+- Verified locally with 6543 + pool 3: home, platform, account, Markaz, classes, class "lugha", finance and
+  the LIVE session page all load for the owner, server log clean. **Vercel's `DATABASE_URL` must be changed
+  by the owner** (5432 → 6543) for the deployed app.
