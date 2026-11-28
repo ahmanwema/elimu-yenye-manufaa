@@ -533,6 +533,43 @@ export async function leaveSession(db: PrismaClient, actor: Actor, input: unknow
   });
 }
 
+/**
+ * The media server reports that a device LEFT the audio room (closed tab, lost network, phone
+ * off): close that connection as if it had pressed "leave", at the time the server reports, with
+ * the same hand-over, grant and capacity rules (media plan M2). Not a public endpoint: called only
+ * by the signed LiveKit webhook. Idempotent; an unknown or already closed connection is ignored.
+ */
+export async function closeConnectionFromMediaServer(db: PrismaClient, connectionId: string, at: Date, options: SessionOptions = {}) {
+  if (!isValidId(connectionId)) return false;
+  const conn = await db.liveSessionConnection.findUnique({
+    where: { id: connectionId },
+    select: { id: true, sessionId: true, participantId: true, connectedAt: true, disconnectedAt: true },
+  });
+  if (!conn || conn.disconnectedAt) return false;
+  // Never close earlier than it opened (clock skew between the media server and the database).
+  const now = at.getTime() < conn.connectedAt.getTime() ? conn.connectedAt : at;
+  const { session } = await loadSessionContext(db, conn.sessionId);
+  let closed = false;
+  await db.$transaction(async (tx) => {
+    await lockSession(tx, session.id);
+    const { count } = await tx.liveSessionConnection.updateMany({ where: { id: conn.id, disconnectedAt: null }, data: { disconnectedAt: now } });
+    if (count === 1) {
+      closed = true;
+      await afterDisconnect(tx, session, conn.participantId, now, options);
+    }
+  });
+  return closed;
+}
+
+/** The audio room of a session ended (everyone left): close every connection still open in it. */
+export async function closeSessionConnectionsFromMediaServer(db: PrismaClient, sessionId: string, at: Date) {
+  if (!isValidId(sessionId)) return 0;
+  const open = await db.liveSessionConnection.findMany({ where: { sessionId, disconnectedAt: null, connectedAt: { lt: at } }, select: { id: true } });
+  let n = 0;
+  for (const c of open) if (await closeConnectionFromMediaServer(db, c.id, at)) n++;
+  return n;
+}
+
 async function loadParticipant(db: PrismaClient, participantId: unknown) {
   if (!isValidId(participantId)) throw new AuthorizationError();
   const p = await db.liveSessionParticipant.findUnique({

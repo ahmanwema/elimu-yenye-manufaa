@@ -95,7 +95,7 @@ changing any of those rules: the database stays the authority, the vendors only 
 |---|---|---|
 | **M0 — Setup** ✅ done locally 2026-11-26 | LiveKit Cloud project (Build plan, free). Env vars `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` in `.env.local` and Vercel (never committed). Install `livekit-client` and `livekit-server-sdk` (pinned, the pilot used 2.22.4 / 2.19.1). `src/server/rtc/` adapter + fake. | Owner: create the LiveKit project and add the keys; authorize the install. |
 | **M1 — Audio** ✅ done locally 2026-11-26 | Token action, teacher speaks, students hear; mic grant / revoke / handoff enforced in LiveKit; removal and end close the room; audio controls on the live page. | — |
-| **M2 — Presence** | `/api/livekit/webhook` (proxy matcher excludes `api/`), signature check, closes connections; reconnect handling. | Owner: add the webhook URL in LiveKit Cloud. |
+| **M2 — Presence** ✅ code done 2026-11-28 (webhook URL to be added in LiveKit Cloud) | `/api/livekit/webhook` (proxy matcher excludes `api/`), signature check, closes connections; reconnect handling. | Owner: add the webhook URL in LiveKit Cloud. |
 | **M3 — Whiteboard** ✅ done 2026-11-28 (DEV migration 27 applied) | Migration 26 (ADDITIVE): `live_whiteboard_strokes` + `live_whiteboard_access()` + `realtime.messages` policies. Canvas component, stroke protocol, ordering, persistence, re-sync, clear/undo by the teacher, student write grant. | Owner: authorize the migration and its DEV apply. |
 | **M4 — Classroom layout** ✅ first version 2026-11-28 (owner one-click flow) | Teacher view: board takes the screen, compact toolbar, participant drawer. Student view: board + hand / mic button. Phone: fullscreen board, bottom controls. i18n sw/en/ar, RTL (the board itself is never mirrored). | — |
 | **M5 — Verification** | Unit tests (token grants per role/device, stroke ordering, gap detection, webhook idempotency); real-DEV tests for the Realtime policies; manual two-device test (PC teacher + phone student) on Wi-Fi **and 4G**. | Owner: one phone for the manual test. |
@@ -190,3 +190,16 @@ message quotas. Recording egress is not part of this phase.
   ~0.3 s after it ended and the stored board after a reload; from Node with real tokens a teacher's broadcast
   reached the viewer and a Markaz Admin's was refused by Realtime Authorization.
 - Not yet: viewing a stored board after the session (pages / replay with voice, §6 Q1 → M6), undo.
+
+## 9. M2 as built (2026-11-28)
+
+- `POST /api/livekit/webhook` (excluded from the locale proxy): verified with `receiveLiveKitWebhook` (LiveKit's
+  signed JWT carrying the body's SHA-256; unsigned / tampered / foreign → 401), then `handleMediaEvent`:
+  `participant_left` / `participant_connection_aborted` close that device's connection at the event time through
+  `closeConnectionFromMediaServer` (same hand-over, grant and seat rules as "leave"); `room_finished` closes every
+  connection still open in the session. Only `lc_<session>` rooms and connection-id identities of THAT session
+  are acted on; idempotent; a connection is never closed before it opened.
+- Attendance (A122/A132) now ends at the moment a device really left. A device that drops for longer than
+  LiveKit's resume window is closed; its page re-joins by itself (LiveAutoJoin) on the next refresh.
+- **Owner action:** LiveKit Cloud → Settings → Webhooks → add `https://elimu-yenye-manufaa.vercel.app/api/livekit/webhook`,
+  signing key = this project's API key.

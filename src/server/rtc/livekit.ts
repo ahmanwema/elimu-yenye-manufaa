@@ -1,5 +1,5 @@
 import "server-only";
-import { AccessToken, RoomServiceClient, ServerError, TrackSource, type VideoGrant } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, ServerError, TrackSource, WebhookReceiver, type VideoGrant } from "livekit-server-sdk";
 import { getLiveKitEnv, type LiveKitEnv } from "@/env";
 import { AUDIO_TOKEN_TTL_SECONDS, identityForConnection, roomNameForSession, type AudioGrant, type RtcProvider } from "./rtc";
 
@@ -89,4 +89,12 @@ export function createLiveKitProvider(env: LiveKitEnv = getLiveKitEnv()): RtcPro
       }
     },
   };
+}
+
+/**
+ * Verifies a LiveKit webhook (Authorization: a JWT signed with the API secret that carries the
+ * body's SHA-256) and returns the event. Throws when the signature or the body does not match.
+ */
+export async function receiveLiveKitWebhook(body: string, authorization: string | undefined, env: LiveKitEnv = getLiveKitEnv()) {
+  return new WebhookReceiver(env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET).receive(body, authorization);
 }

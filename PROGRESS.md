@@ -830,3 +830,14 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   capture starts and pause / silence playing media. Fix in `live-audio.tsx`: `webAudioMix: true` (LiveKit's
   recommended playback path for mobile), playback resumed after every microphone change, remote audio elements
   restarted when paused, "tap to listen" when the browser refuses. Needs a phone to confirm.
+
+## 2026-11-28 — M2: presence from the LiveKit webhook
+
+- Owner confirmed teacher and student now hear each other (phone playback fix).
+- Webhook route, `live-presence.ts`, `closeConnectionFromMediaServer` / `closeSessionConnectionsFromMediaServer`
+  (see media plan §9). Tests: `tests/services/live-presence.test.ts` (7: event-time close + attendance,
+  idempotency and foreign rooms/identities, view-only takeover with mic kept, seat freed for a waiting student,
+  clock skew, room_finished, signature accept/refuse). Unit 309/309; lint, typecheck, build green.
+- Local check: unsigned and badly signed POSTs → 401, GET → 405, a POST signed with the real secret → 200 (unknown
+  device, nothing changed).
+- Pending: the owner adds the webhook URL in LiveKit Cloud; then a real "close the tab" test.
