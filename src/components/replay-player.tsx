@@ -27,7 +27,36 @@ function fmt(ms: number) {
 export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: { pieces: ReplayPiece[]; strokes: ReplayStroke[]; durationMs: number; hasAudio: boolean; labels: ReplayLabels }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const audioRef = useRef<HTMLAudioElement>(null);
+  // One audio element per piece, created ahead of time so the next piece is already loaded when
+  // the current one ends (a piece is a separate file; loading it on demand paused the replay).
+  const audios = useRef(new Map<number, HTMLAudioElement>());
+  const endedRef = useRef<() => void>(() => {});
+  const audioFor = useCallback(
+    (i: number) => {
+      if (!pieces[i]) return null;
+      let a = audios.current.get(i);
+      if (!a) {
+        a = new Audio();
+        a.preload = "auto";
+        a.src = pieces[i].url;
+        a.onended = () => endedRef.current();
+        audios.current.set(i, a);
+      }
+      return a;
+    },
+    [pieces],
+  );
+  useEffect(() => {
+    audioFor(0); // the first piece loads while the page is shown
+    const all = audios.current;
+    return () => {
+      all.forEach((a) => {
+        a.pause();
+        a.src = "";
+      });
+      all.clear();
+    };
+  }, [audioFor]);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const tRef = useRef(0);
@@ -113,22 +142,26 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
   );
 
   const stopAudio = () => {
-    audioRef.current?.pause();
+    if (piece.current >= 0) audios.current.get(piece.current)?.pause();
     piece.current = -1;
   };
 
   const tick = useCallback(() => {
     raf.current = null;
-    const a = audioRef.current;
+    const a = piece.current >= 0 ? audios.current.get(piece.current) : undefined;
     let now: number;
-    if (piece.current >= 0 && a && !a.paused) now = pieces[piece.current].startMs + a.currentTime * 1000;
+    if (a && !a.paused) now = pieces[piece.current].startMs + a.currentTime * 1000;
     else now = clock.current.t + (performance.now() - clock.current.wall);
     const idx = pieceAt(now);
-    if (idx >= 0 && idx !== piece.current && a) {
-      piece.current = idx;
-      a.src = pieces[idx].url;
-      a.currentTime = Math.max(0, (now - pieces[idx].startMs) / 1000);
-      void a.play().catch(() => setPlaying(false));
+    if (idx >= 0 && idx !== piece.current) {
+      a?.pause();
+      const next = audioFor(idx);
+      if (next) {
+        piece.current = idx;
+        next.currentTime = Math.max(0, (now - pieces[idx].startMs) / 1000);
+        void next.play().catch(() => setPlaying(false));
+        audioFor(idx + 1); // start loading the piece after this one
+      }
     }
     if (now >= durationMs) {
       stopAudio();
@@ -138,7 +171,7 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
     }
     show(now);
     loop();
-  }, [durationMs, pieceAt, pieces, show]);
+  }, [audioFor, durationMs, pieceAt, pieces, show]);
   useEffect(() => {
     tickRef.current = tick;
   }, [tick]);
@@ -164,11 +197,13 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
   };
 
   // A piece ended: keep the clock running from its end (a gap, then the next piece).
-  const onEnded = () => {
-    const p = pieces[piece.current];
-    if (p) clock.current = { wall: performance.now(), t: p.startMs + p.durationMs };
-    piece.current = -1;
-  };
+  useEffect(() => {
+    endedRef.current = () => {
+      const p = pieces[piece.current];
+      if (p) clock.current = { wall: performance.now(), t: p.startMs + p.durationMs };
+      piece.current = -1;
+    };
+  }, [pieces]);
 
   useEffect(() => () => {
     if (raf.current !== null) cancelAnimationFrame(raf.current);
@@ -182,7 +217,6 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
       <div ref={wrapRef} className="board-canvas-wrap">
         <canvas ref={canvasRef} className="board-canvas" />
       </div>
-      <audio ref={audioRef} onEnded={onEnded} preload="auto" hidden />
       <div className="board-toolbar row">
         <button type="button" className="button button-primary button-sm" onClick={playing ? pause : play}>
           {playing ? labels.pause : labels.play}

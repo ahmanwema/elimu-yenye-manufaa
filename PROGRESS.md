@@ -853,3 +853,8 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   differences" (37 tables / 426 columns / 205 constraints / 119 indexes / 36 enums / 14 policies / 14 functions /
   8 triggers / 74 grants); private bucket `recordings` created (10 MiB, audio/webm, audio/mp4, audio/ogg); Option C
   for Home Madrasa requested and enabled through the normal services as the owner's account (audited).
+- End-to-end on the deployed app (two headless browsers, fake microphone tone): the teacher clicked "Start now", the
+  lesson was auto-recorded ("This lesson is recorded" shown), the teacher drew and ended the lesson after ~75 s. DEV
+  then held two finalized pieces (WebM/Opus: 13.4 s → 60 s, 244 KB; 75.6 s → 18.7 s, 51 KB) and the stroke at 19 s;
+  the viewer's replay showed 1:34, played the audio from 0:13 and drew the stroke at 0:19. Each piece was fetched
+  only when reached (~7 s stall): pieces now preload one ahead; re-checked locally — the clock runs without stalling.
