@@ -32,16 +32,34 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
   const [speakers, setSpeakers] = useState<string[]>([]);
   const [soundBlocked, setSoundBlocked] = useState(false);
 
+  /**
+   * Phones switch their audio into "call" mode when the microphone starts, which can pause or
+   * silence what was already playing: a student who was allowed to speak stopped hearing the
+   * teacher (owner test, 2026-11-28). After every microphone change, resume playback; if the
+   * browser refuses without a touch, show the "tap to listen" button.
+   */
+  const resumePlayback = useCallback(async (room: Room) => {
+    try {
+      await room.startAudio();
+    } catch {
+      // needs a touch: handled below
+    }
+    const elements = Array.from(sinkRef.current?.querySelectorAll("audio") ?? []);
+    const results = await Promise.all(elements.map((el) => el.play().then(() => true, () => false)));
+    setSoundBlocked(!room.canPlaybackAudio || results.includes(false));
+  }, []);
+
   const setMic = useCallback(async (room: Room, on: boolean) => {
     try {
       await room.localParticipant.setMicrophoneEnabled(on);
       setMicOn(on);
       if (on) setMessage(null);
+      await resumePlayback(room);
     } catch (error) {
       setMicOn(false);
       setMessage(error instanceof DOMException && error.name === "NotAllowedError" ? labels.micDenied : labels.failed);
     }
-  }, [labels]);
+  }, [labels, resumePlayback]);
 
   const connect = useCallback(async () => {
     setStatus("connecting");
@@ -52,13 +70,20 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
       setMessage(result.status === "error" ? (resultMessages[result.code] ?? labels.failed) : labels.failed);
       return;
     }
-    const room = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // webAudioMix: play remote audio through Web Audio, which LiveKit recommends for mobile
+    // browsers (keeps playing and keeps its volume when the microphone is opened).
+    const room = new Room({ webAudioMix: true, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     roomRef.current = room;
 
     room
       .on(RoomEvent.TrackSubscribed, (track) => {
         if (track.kind !== Track.Kind.Audio) return;
-        sinkRef.current?.appendChild(track.attach());
+        const el = track.attach();
+        // If the phone pauses it (e.g. when its own microphone starts), start it again.
+        el.addEventListener("pause", () => {
+          if (el.isConnected) void el.play().catch(() => setSoundBlocked(true));
+        });
+        sinkRef.current?.appendChild(el);
       })
       .on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()))
       .on(RoomEvent.ActiveSpeakersChanged, (active: Participant[]) => setSpeakers(active.map((p) => p.name || "—")))
@@ -124,8 +149,7 @@ export function LiveAudio({ connectionId, viewOnly, labels, resultMessages }: { 
   }, []);
 
   async function unlockSound() {
-    await roomRef.current?.startAudio();
-    setSoundBlocked(!(roomRef.current?.canPlaybackAudio ?? false));
+    if (roomRef.current) await resumePlayback(roomRef.current);
   }
 
   const live = status === "connected" || status === "reconnecting";

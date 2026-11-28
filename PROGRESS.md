@@ -822,3 +822,11 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - Two-browser test against DEV wrote a few test strokes to the "lugha" session.
 - Bug found and fixed: the browser client did not hand its access token to Realtime, so the private channel never
   delivered; the token is now passed explicitly (`data-realtime` on the board shows the channel state).
+
+## 2026-11-28 — Student stopped hearing the teacher once their own mic opened
+
+- Owner test (different rooms): when the student's microphone was on, the student's phone no longer played the
+  teacher. LiveKit state was correct (teacher publishing). Cause: mobile browsers switch their audio session when
+  capture starts and pause / silence playing media. Fix in `live-audio.tsx`: `webAudioMix: true` (LiveKit's
+  recommended playback path for mobile), playback resumed after every microphone change, remote audio elements
+  restarted when paused, "tap to listen" when the browser refuses. Needs a phone to confirm.
