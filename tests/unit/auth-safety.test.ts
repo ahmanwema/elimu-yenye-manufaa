@@ -128,6 +128,8 @@ describe("server action surface", () => {
       "assignSubstituteAction",
       "joinSessionAction",
       "audioTokenAction",
+      "whiteboardStoreAction",
+      "whiteboardStrokesAction",
       "leaveSessionAction",
       "raiseHandAction",
       "lowerHandAction",
@@ -172,7 +174,12 @@ describe("server action surface", () => {
       const source = readFileSync(file, "utf8");
       expect(source, file).not.toMatch(/from ["'][^"']*agora[^"']*["']/i);
       expect(source, file).not.toMatch(/from ["'][^"']*pilot\//);
-      expect(source, file).not.toMatch(/\.channel\(/); // no Supabase Realtime broadcast until the private whiteboard channel (plan M3)
+      // Supabase Realtime only in the board component, and only on a PRIVATE channel (Realtime
+      // Authorization, app.live_whiteboard_access), never the pilot's public broadcast channel.
+      if (/\.channel\(/.test(source)) {
+        expect(relative(process.cwd(), file).replaceAll("\\", "/"), file).toBe("src/components/live-board.tsx");
+        expect(source).toMatch(/private: true/);
+      }
       if (/from ["']livekit-server-sdk["']/.test(source)) serverSdkImporters.push(relative(process.cwd(), file).replaceAll("\\", "/"));
       // The browser SDK may only appear in client components ("use client").
       if (/from ["']livekit-client["']/.test(source)) expect(source, file).toMatch(/^["']use client["']/);

@@ -1612,3 +1612,56 @@ code {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* ---- Live board (M3) ---- */
+.live-board {
+  display: grid;
+  gap: var(--space-2);
+}
+.board-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.board-page {
+  margin-inline-start: auto;
+}
+.board-swatch {
+  inline-size: 2.25rem;
+  min-block-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  cursor: pointer;
+  padding: 0;
+}
+.board-swatch[aria-pressed="true"] {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.board-canvas-wrap {
+  inline-size: 100%;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #ffffff; /* a real board is white in both themes */
+  border: 1px solid var(--border);
+}
+/* The board itself never mirrors in Arabic: the picture is the same for everyone. */
+.board-canvas-wrap,
+.board-canvas {
+  direction: ltr;
+}
+.board-canvas {
+  display: block;
+  inline-size: 100%;
+  touch-action: none;
+}
+.board-canvas.can-write {
+  cursor: crosshair;
+}
+.board:fullscreen {
+  background: var(--surface-bg);
+  display: grid;
+  align-content: center;
+  padding: var(--space-3);
+}

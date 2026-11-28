@@ -809,3 +809,16 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - Verified locally (production build, DEV, owner account): opening the live page joins and the audio bar
   reaches "connected" with no server error. Tests: 14 in `live-audio.test.ts` (2 new), unit 309; lint,
   typecheck, build green.
+
+## 2026-11-28 — Live whiteboard (M3); migration 27 applied to DEV
+
+- Details in docs/features/live-class-media-plan.md §8. Tests: `tests/services/whiteboard.test.ts` (13: order,
+  pages, idempotency, who may write incl. view-only and Markaz Admin, reading, outsiders, the Realtime
+  Authorization function on PGlite, server-only table). Full suite 920/920 before the last board tweak; unit +
+  board + audio 336/336 after it; lint, typecheck, build green.
+- DEV: `prisma migrate deploy` applied exactly `20261128000100_live_whiteboard`; `compare-schema.mjs` → "No
+  differences" (36 tables / 415 columns / 198 constraints / 116 indexes / 36 enums / 14 policies / 14 functions /
+  8 triggers / 72 grants); both Realtime policies present on `realtime.messages`.
+- Two-browser test against DEV wrote a few test strokes to the "lugha" session.
+- Bug found and fixed: the browser client did not hand its access token to Realtime, so the private channel never
+  delivered; the token is now passed explicitly (`data-realtime` on the board shows the channel state).

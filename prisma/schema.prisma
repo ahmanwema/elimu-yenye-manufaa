@@ -40,6 +40,7 @@ model Profile {
   substituteSessions           LiveSession[]                   @relation("SessionSubstitute")
   liveParticipations           LiveSessionParticipant[]
   chatMessages                 LiveChatMessage[]
+  whiteboardStrokes            LiveWhiteboardStroke[]
   joinLinksCreated             JoinLink[]                      @relation("JoinLinkCreator")
   joinLinksRevoked             JoinLink[]                      @relation("JoinLinkRevoker")
   joinLinkUses                 JoinLinkUse[]
@@ -1155,13 +1156,14 @@ model LiveSession {
   substituteAssignedById String?               @map("substitute_assigned_by_id") @db.Uuid
   substituteAssignedAt   DateTime?             @map("substitute_assigned_at") @db.Timestamptz(6)
 
-  class        Class                    @relation(fields: [classId, tenantId], references: [id, tenantId], onDelete: Restrict)
-  schedule     ClassSchedule?           @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
-  substitute   Profile?                 @relation("SessionSubstitute", fields: [substituteProfileId], references: [id], onDelete: Restrict)
-  participants LiveSessionParticipant[]
-  attendance   AttendanceRecord[]
-  chatMessages LiveChatMessage[]
-  recordings   Recording[]
+  class             Class                    @relation(fields: [classId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  schedule          ClassSchedule?           @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+  substitute        Profile?                 @relation("SessionSubstitute", fields: [substituteProfileId], references: [id], onDelete: Restrict)
+  participants      LiveSessionParticipant[]
+  attendance        AttendanceRecord[]
+  chatMessages      LiveChatMessage[]
+  whiteboardStrokes LiveWhiteboardStroke[]
+  recordings        Recording[]
 
   @@unique([id, tenantId])
   @@unique([id, classId, tenantId])
@@ -1305,6 +1307,50 @@ model LiveChatMessage {
   @@index([sessionId, createdAt])
   @@index([classId, createdAt])
   @@map("live_chat_messages")
+}
+
+// --- Live whiteboard (media plan M3, 2026-11-28) ---------------------------------------------
+
+/// What a stroke does. CLEAR empties the board and starts the next page (a "page" is what a
+/// student later finds as a slide; replay with the teacher's voice is M6).
+enum WhiteboardTool {
+  PEN
+  ERASER
+  CLEAR
+}
+
+/// One finished stroke on a session's board, persisted so a late or reconnecting participant
+/// gets the exact board (A154: Realtime delivers out of order; the server's `seq` is the order).
+/// Server-only table: written and read through src/server/services/whiteboard.ts after the
+/// device's whiteboard capability is checked. Live strokes travel over the private Realtime
+/// channel wb:<sessionId>; this table is the source of truth.
+model LiveWhiteboardStroke {
+  id              String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  classId         String         @map("class_id") @db.Uuid
+  sessionId       String         @map("session_id") @db.Uuid
+  /// Board order, assigned by the server (1, 2, 3 …) when the stroke is stored.
+  seq             Int
+  /// Page the stroke belongs to; a CLEAR closes its page.
+  page            Int
+  /// Chosen by the drawing client; makes storing idempotent and links the live and stored copy.
+  strokeId        String         @map("stroke_id") @db.Uuid
+  authorProfileId String         @map("author_profile_id") @db.Uuid
+  tool            WhiteboardTool
+  color           String?
+  /// Line width as a fraction of the board width.
+  width           Float?
+  /// [[x, y], …] with x, y in 0..1 of the board (same picture on every screen size).
+  points          Json
+  /// When the stroke was drawn (client time is not trusted: server receive time).
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  session LiveSession @relation(fields: [sessionId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
+  author  Profile     @relation(fields: [authorProfileId], references: [id], onDelete: Restrict)
+
+  @@unique([sessionId, seq])
+  @@unique([sessionId, strokeId])
+  @@map("live_whiteboard_strokes")
 }
 
 // --- Self-service onboarding (2026-11-22) -------------------------------------------------

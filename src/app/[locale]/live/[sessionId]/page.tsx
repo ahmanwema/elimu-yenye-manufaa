@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { LiveAudio } from "@/components/live-audio";
 import { LiveAutoJoin } from "@/components/live-auto-join";
+import { LiveBoard } from "@/components/live-board";
 import { LiveRefresh } from "@/components/live-refresh";
 import { isLiveKitConfigured } from "@/env";
 import { format } from "@/i18n/dictionaries";
@@ -31,6 +32,7 @@ import { AuthorizationError } from "@/server/authz/policy";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/services/errors";
 import { getLiveSessionView } from "@/server/services/live-sessions";
+import { whiteboardWriters } from "@/server/services/whiteboard";
 import { activeSessionRecording, listSessionRecordings } from "@/server/services/session-recording";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -92,6 +94,12 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
   const live = session.status === "LIVE";
   const needsJoin = canJoin && thisDevice === null && (live || session.waitingRoomOpen);
   const canAskToSpeak = isStudent && live && thisDevice?.mode === "PRIMARY" && me?.admission === "ADMITTED";
+  // Board (M3): everyone who has joined sees it; a teaching role writes from its primary device,
+  // a student once allowed (A118). The server re-checks every stored stroke.
+  const onPrimary = live && thisDevice?.mode === "PRIMARY" && !me?.removedAt;
+  const boardWrite = Boolean(onPrimary && (can.authorWhiteboard || (isStudent && me?.admission === "ADMITTED" && me?.whiteboardGrantedAt)));
+  const boardClear = Boolean(onPrimary && can.authorWhiteboard);
+  const writers = live && thisDevice ? await whiteboardWriters(db, session.id) : [];
 
   // Owner flow (2026-11-28): the classroom first (board, audio, one control each) and everything
   // else under "More". Every control is still a server action that re-authorizes.
@@ -131,9 +139,13 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
         <h2 id="board" className="visually-hidden">
           {l.boardHeading}
         </h2>
-        <div className="board-surface">
-          <p className="muted">{l.boardSoon}</p>
-        </div>
+        {live && thisDevice && !me?.removedAt ? (
+          <LiveBoard sessionId={session.id} connectionId={thisDevice.id} myProfileId={actor.profileId} canWrite={boardWrite} canClear={boardClear} writers={writers} labels={l.board} />
+        ) : (
+          <div className="board-surface">
+            <p className="muted">{live ? l.joiningClass : l.boardSoon}</p>
+          </div>
+        )}
       </section>
 
       {audioReady && thisDevice ? (
@@ -178,6 +190,18 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
                   {p.handRaisedAt ? <span className="badge badge-warning">{l.handRaised}</span> : null}
                   {p.micGrantedAt ? <span className="badge badge-success">{l.micGranted}</span> : null}
                   {p.admission === "WAITING_FOR_SLOT" ? <span className="muted">{l.admissions.WAITING_FOR_SLOT}</span> : null}
+                  {live && p._count.connections > 0 && p.admission === "ADMITTED" && can.controlWhiteboard ? (
+                    <ActionForm
+                      action={p.whiteboardGrantedAt ? revokeWhiteboardAction : grantWhiteboardAction}
+                      submitLabel={p.whiteboardGrantedAt ? l.revokeWb : l.grantWb}
+                      pendingLabel={loading}
+                      messages={results}
+                      variant="secondary"
+                      inline
+                    >
+                      <input type="hidden" name="participantId" value={p.id} />
+                    </ActionForm>
+                  ) : null}
                   {live && p._count.connections > 0 && p.admission === "ADMITTED" ? (
                     <ActionForm
                       action={p.micGrantedAt ? revokeMicAction : grantMicAction}

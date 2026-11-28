@@ -50,6 +50,7 @@ import { closeMyStaleConnections, issueAudioToken, sessionIdOfOwnConnection, ses
 import { redirect } from "next/navigation";
 import type { Actor } from "@/server/authz/policy";
 import { resolveLocale } from "@/i18n/config";
+import { listWhiteboardStrokes, storeWhiteboardStroke, type StoredStroke } from "@/server/services/whiteboard";
 import { getCurrentActor } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { field, runAsActor, toResultCode } from "./run";
@@ -413,4 +414,26 @@ export async function correctRecordingParticipantsAction(_prev: ActionResult, fo
       remove: formData.getAll("remove").filter((v): v is string => typeof v === "string" && v !== ""),
     }),
   );
+}
+
+// --- Whiteboard (media plan M3) -------------------------------------------------------------------
+// Called by the board component directly. Neither refreshes the page (a stroke changes nothing the
+// page shows). The services authorize the device / participant first.
+
+async function asActorQuiet<T>(fn: (db: PrismaClient, actor: Actor) => Promise<T>): Promise<ActionResult<T>> {
+  const current = await getCurrentActor();
+  if (current.state !== "signed-in") return { status: "error", code: "forbidden" };
+  try {
+    return { status: "ok", data: await fn(getDb(), current.actor) };
+  } catch (error) {
+    return { status: "error", code: toResultCode(error) };
+  }
+}
+
+export async function whiteboardStoreAction(input: unknown): Promise<ActionResult<{ seq: number; page: number }>> {
+  return asActorQuiet((db, actor) => storeWhiteboardStroke(db, actor, input));
+}
+
+export async function whiteboardStrokesAction(sessionId: string, afterSeq?: number): Promise<ActionResult<StoredStroke[]>> {
+  return asActorQuiet((db, actor) => listWhiteboardStrokes(db, actor, { sessionId, afterSeq }));
 }

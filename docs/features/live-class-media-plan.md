@@ -96,8 +96,8 @@ changing any of those rules: the database stays the authority, the vendors only 
 | **M0 — Setup** ✅ done locally 2026-11-26 | LiveKit Cloud project (Build plan, free). Env vars `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` in `.env.local` and Vercel (never committed). Install `livekit-client` and `livekit-server-sdk` (pinned, the pilot used 2.22.4 / 2.19.1). `src/server/rtc/` adapter + fake. | Owner: create the LiveKit project and add the keys; authorize the install. |
 | **M1 — Audio** ✅ done locally 2026-11-26 | Token action, teacher speaks, students hear; mic grant / revoke / handoff enforced in LiveKit; removal and end close the room; audio controls on the live page. | — |
 | **M2 — Presence** | `/api/livekit/webhook` (proxy matcher excludes `api/`), signature check, closes connections; reconnect handling. | Owner: add the webhook URL in LiveKit Cloud. |
-| **M3 — Whiteboard** | Migration 26 (ADDITIVE): `live_whiteboard_strokes` + `live_whiteboard_access()` + `realtime.messages` policies. Canvas component, stroke protocol, ordering, persistence, re-sync, clear/undo by the teacher, student write grant. | Owner: authorize the migration and its DEV apply. |
-| **M4 — Classroom layout** | Teacher view: board takes the screen, compact toolbar, participant drawer. Student view: board + hand / mic button. Phone: fullscreen board, bottom controls. i18n sw/en/ar, RTL (the board itself is never mirrored). | — |
+| **M3 — Whiteboard** ✅ done 2026-11-28 (DEV migration 27 applied) | Migration 26 (ADDITIVE): `live_whiteboard_strokes` + `live_whiteboard_access()` + `realtime.messages` policies. Canvas component, stroke protocol, ordering, persistence, re-sync, clear/undo by the teacher, student write grant. | Owner: authorize the migration and its DEV apply. |
+| **M4 — Classroom layout** ✅ first version 2026-11-28 (owner one-click flow) | Teacher view: board takes the screen, compact toolbar, participant drawer. Student view: board + hand / mic button. Phone: fullscreen board, bottom controls. i18n sw/en/ar, RTL (the board itself is never mirrored). | — |
 | **M5 — Verification** | Unit tests (token grants per role/device, stroke ordering, gap detection, webhook idempotency); real-DEV tests for the Realtime policies; manual two-device test (PC teacher + phone student) on Wi-Fi **and 4G**. | Owner: one phone for the manual test. |
 | **M6 — Board replay with audio** | Teacher-voice egress to Supabase Storage, replay player that redraws strokes in time with the audio (§6 Q1). | Owner: Q1a, Q1b; Option C enabled for the Markaz. |
 
@@ -170,3 +170,23 @@ message quotas. Recording egress is not part of this phase.
   (M2); a membership or enrollment that lapses mid-session is enforced at the next token, not
   instantly; `closeStaleSessions` (not scheduled) does not close the LiveKit room — LiveKit closes an
   empty room itself.
+
+## 8. M3 as built (2026-11-28)
+
+- Migration `20261128000100_live_whiteboard` (applied to DEV, schema parity "No differences"):
+  `live_whiteboard_strokes` (server-only, `seq` unique per session, `stroke_id` idempotent, pages closed by a
+  CLEAR, shape CHECKs), `app.live_whiteboard_access(topic, write)` and the Realtime Authorization policies
+  `live_whiteboard_receive` (SELECT) / `live_whiteboard_send` (INSERT) on `realtime.messages`.
+- `src/server/services/whiteboard.ts`: `storeWhiteboardStroke` (device must have `writeWhiteboard`: teaching
+  role or allowed student, PRIMARY device, LIVE), `listWhiteboardStrokes` (participants only; current page, or
+  everything after `afterSeq`), `whiteboardWriters`. Actions `whiteboardStoreAction`, `whiteboardStrokesAction`
+  (no page refresh).
+- `src/components/live-board.tsx`: 16:9 board, normalised coordinates, 4 pen colours, eraser, clear (teaching
+  roles), page counter, full screen. Live chunks numbered and redrawn in chunk order; finished strokes stored and
+  ordered by `seq`; catch-up on join, on (re)subscribe, on a `seq` gap and every 15 s; polling every 3 s if the
+  channel fails; live strokes from non-writers ignored. The board never mirrors in Arabic.
+- The teacher's participant list has "Let write" next to "Let speak" (same board, A118 / Q2).
+- Verified against DEV with two real browsers (local production build): the viewer saw the teacher's stroke
+  ~0.3 s after it ended and the stored board after a reload; from Node with real tokens a teacher's broadcast
+  reached the viewer and a Markaz Admin's was refused by Realtime Authorization.
+- Not yet: viewing a stored board after the session (pages / replay with voice, §6 Q1 → M6), undo.
