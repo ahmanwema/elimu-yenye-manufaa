@@ -548,8 +548,8 @@ export const ar: Dictionary = {
     board: {
       pen: "القلم",
       eraser: "الممحاة",
-      clear: "امسح السبورة",
-      clearConfirm: "مسح السبورة كلها وبدء صفحة جديدة؟",
+      newPage: "＋ صفحة جديدة",
+      pages: "صفحات السبورة",
       page: "الصفحة {page}",
       offline: "السبورة متأخرة قليلًا (الشبكة)",
       fullscreen: "⛶ ملء الشاشة",

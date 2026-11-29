@@ -858,3 +858,21 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   then held two finalized pieces (WebM/Opus: 13.4 s → 60 s, 244 KB; 75.6 s → 18.7 s, 51 KB) and the stroke at 19 s;
   the viewer's replay showed 1:34, played the audio from 0:13 and drew the stroke at 0:19. Each piece was fetched
   only when reached (~7 s stall): pieces now preload one ahead; re-checked locally — the clock runs without stalling.
+
+## 2026-11-29 — Whiteboard pages and replay timing (A161)
+
+- Owner confirmed the replay works with sound and writing. Requested: "＋" for a fresh page without wiping the full
+  one, and a strip of pages beside the board to go back to; reported the writing ~4 s behind the voice in the replay.
+- Pages: `PAGE` rows in board order (`src/lib/board-pages.ts` shared by server, live board and replay); strokes go on
+  the page shown; "+" = one past the highest page; only teaching roles turn pages; "Clear board" removed (old CLEAR
+  rows still read as "next page"). The live board loads the whole board, draws the current page big and every page
+  small in the strip (the page being written on refreshes a few times a second).
+- Timing: the stroke was timed at pen-up (server receive time), so a 3–4 s line appeared only when finished. Each
+  stroke now carries its drawing time (`drawn_ms`, client stopwatch, 0..120 s) and the replay draws it over that time.
+- Migration `20261129000100_whiteboard_pages` (ADDITIVE: enum value `PAGE`, column `drawn_ms` + CHECK) written
+  locally. Tests: whiteboard 15 (pages, +1 limit, students cannot turn pages, malformed PAGE/CLEAR refused),
+  replay drawMs.
+- Full suite **943/943 in 52 files**; lint, typecheck green.
+- DEV (owner-approved): `prisma migrate deploy` applied exactly `20261129000100_whiteboard_pages`; `compare-schema.mjs` →
+  "No differences" (37 tables / 427 columns / 206 constraints / 119 indexes / 36 enums / 14 policies / 14 functions /
+  8 triggers / 74 grants).

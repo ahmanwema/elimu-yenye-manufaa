@@ -1342,6 +1342,8 @@ enum WhiteboardTool {
   PEN
   ERASER
   CLEAR
+  /// The teacher moved the class to page `page` (a new one with "+", or an earlier one).
+  PAGE
 }
 
 /// One finished stroke on a session's board, persisted so a late or reconnecting participant
@@ -1356,7 +1358,7 @@ model LiveWhiteboardStroke {
   sessionId       String         @map("session_id") @db.Uuid
   /// Board order, assigned by the server (1, 2, 3 …) when the stroke is stored.
   seq             Int
-  /// Page the stroke belongs to; a CLEAR closes its page.
+  /// Page the stroke belongs to; a PAGE row moves the board to its page (a legacy CLEAR closes its page).
   page            Int
   /// Chosen by the drawing client; makes storing idempotent and links the live and stored copy.
   strokeId        String         @map("stroke_id") @db.Uuid
@@ -1367,6 +1369,8 @@ model LiveWhiteboardStroke {
   width           Float?
   /// [[x, y], …] with x, y in 0..1 of the board (same picture on every screen size).
   points          Json
+  /// How long the stroke took to draw (client stopwatch; the replay draws it over this time).
+  drawnMs         Int?           @map("drawn_ms")
   /// When the stroke was drawn (client time is not trusted: server receive time).
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 

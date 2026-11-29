@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthorizationError } from "@/server/authz/policy";
 import { createScheduledSession, endSession, grantWhiteboard, joinSession, removeParticipant, revokeWhiteboard, startSession } from "@/server/services/live-sessions";
-import { listWhiteboardStrokes, storeWhiteboardStroke, whiteboardWriters } from "@/server/services/whiteboard";
+import { listWhiteboardStrokes, pageAfter, storeWhiteboardStroke, whiteboardWriters } from "@/server/services/whiteboard";
 import { asUser } from "../db/harness";
 import { actor, createTestPrisma } from "../db/prisma";
 import { U } from "../support/fixture";
@@ -35,15 +35,40 @@ async function liveBoard() {
   return { sessionId, teacher, x, admin };
 }
 const pen = (connectionId: string, points: [number, number][] = [[0.1, 0.1], [0.2, 0.2]]) => ({ connectionId, strokeId: randomUUID(), tool: "PEN", color: "#1d4ed8", width: 0.004, points });
+const goTo = (connectionId: string, page: number) => ({ connectionId, strokeId: randomUUID(), tool: "PAGE", page, points: [] });
 
 describe("storing strokes", () => {
-  it("the server gives the board order; a CLEAR closes the page and the next stroke starts a new one", async () => {
+  it("the server gives the board order; strokes go on the page the board shows", async () => {
     const { teacher } = await liveBoard();
     const t = await as(U.teacherA);
     expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62))).toEqual({ seq: 1, page: 1 });
     expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62))).toEqual({ seq: 2, page: 1 });
-    expect(await storeWhiteboardStroke(db, t, { connectionId: teacher.connectionId, strokeId: randomUUID(), tool: "CLEAR", points: [] }, When(63))).toEqual({ seq: 3, page: 1 });
+    // "+": a fresh page 2, page 1 stays as it was.
+    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 2), When(63))).toEqual({ seq: 3, page: 2 });
     expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(64))).toEqual({ seq: 4, page: 2 });
+    // Back to page 1 to point at something, and write on it.
+    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 1), When(65))).toEqual({ seq: 5, page: 1 });
+    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(65))).toEqual({ seq: 6, page: 1 });
+    // "+" from page 1 opens page 3 (one past the highest), never a page out of thin air.
+    await expect(storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 4), When(66))).rejects.toMatchObject({ code: "invalid_input" });
+    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 3), When(66))).toEqual({ seq: 7, page: 3 });
+    const rows = await db.liveWhiteboardStroke.findMany({ orderBy: { seq: "asc" }, select: { tool: true, page: true, width: true } });
+    expect(rows.map((r) => [r.tool, r.page])).toEqual([["PEN", 1], ["PEN", 1], ["PAGE", 2], ["PEN", 2], ["PAGE", 1], ["PEN", 1], ["PAGE", 3]]);
+    expect(rows[2].width).toBeNull();
+  });
+
+  it("only teaching roles turn the pages; a student allowed to write does not", async () => {
+    const { x } = await liveBoard();
+    await grantWhiteboard(db, await as(U.teacherA), { participantId: x.participantId }, When(62));
+    await expect(storeWhiteboardStroke(db, await as(U.studentX), goTo(x.connectionId, 2), When(63))).rejects.toBeInstanceOf(AuthorizationError);
+    expect((await storeWhiteboardStroke(db, await as(U.studentX), pen(x.connectionId), When(63))).page).toBe(1);
+  });
+
+  it("pageAfter: a PAGE row moves the board; an old CLEAR row closed its page", () => {
+    expect(pageAfter(null)).toBe(1);
+    expect(pageAfter({ tool: "PEN", page: 2 })).toBe(2);
+    expect(pageAfter({ tool: "PAGE", page: 1 })).toBe(1);
+    expect(pageAfter({ tool: "CLEAR", page: 1 })).toBe(2);
   });
 
   it("storing the same stroke twice keeps one copy (retry after a lost reply)", async () => {
@@ -86,7 +111,11 @@ describe("storing strokes", () => {
       pen(teacher.connectionId, [[1.5, 0.1]]),
       pen(teacher.connectionId, []),
       { ...pen(teacher.connectionId), color: "red" },
-      { connectionId: teacher.connectionId, strokeId: randomUUID(), tool: "CLEAR", points: [[0.1, 0.1]] },
+      { connectionId: teacher.connectionId, strokeId: randomUUID(), tool: "CLEAR", points: [] }, // pages replaced it
+      { ...goTo(teacher.connectionId, 2), points: [[0.1, 0.1]] },
+      { connectionId: teacher.connectionId, strokeId: randomUUID(), tool: "PAGE", points: [] },
+      goTo(teacher.connectionId, 0),
+      { ...pen(teacher.connectionId), page: 2 },
       { ...pen(teacher.connectionId), points: Array.from({ length: 2001 }, () => [0.5, 0.5]) },
     ]) {
       await expect(storeWhiteboardStroke(db, t, bad, When(62))).rejects.toMatchObject({ code: "invalid_input" });
@@ -95,17 +124,17 @@ describe("storing strokes", () => {
 });
 
 describe("reading the board", () => {
-  it("participants get the current page; with afterSeq, everything after it", async () => {
+  it("participants get the whole board (every page); with afterSeq, everything after it", async () => {
     const { sessionId, teacher } = await liveBoard();
     const t = await as(U.teacherA);
     await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62));
-    await storeWhiteboardStroke(db, t, { connectionId: teacher.connectionId, strokeId: randomUUID(), tool: "CLEAR", points: [] }, When(63));
+    await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 2), When(63));
     const after = pen(teacher.connectionId, [[0.3, 0.4]]);
     await storeWhiteboardStroke(db, t, after, When(64));
-    const current = await listWhiteboardStrokes(db, await as(U.studentX), { sessionId }, When(65));
-    expect(current.map((s) => [s.seq, s.tool])).toEqual([[3, "PEN"]]);
-    expect(current[0]).toMatchObject({ strokeId: after.strokeId, authorProfileId: U.teacherA, page: 2, points: [[0.3, 0.4]] });
-    expect((await listWhiteboardStrokes(db, await as(U.adminA), { sessionId, afterSeq: 0 }, When(65))).map((s) => s.seq)).toEqual([1, 2, 3]);
+    const board = await listWhiteboardStrokes(db, await as(U.studentX), { sessionId }, When(65));
+    expect(board.map((s) => [s.seq, s.tool, s.page])).toEqual([[1, "PEN", 1], [2, "PAGE", 2], [3, "PEN", 2]]);
+    expect(board[2]).toMatchObject({ strokeId: after.strokeId, authorProfileId: U.teacherA, points: [[0.3, 0.4]] });
+    expect((await listWhiteboardStrokes(db, await as(U.adminA), { sessionId, afterSeq: 1 }, When(65))).map((s) => s.seq)).toEqual([2, 3]);
   });
 
   it("outsiders, other Markaz and a removed student cannot read it", async () => {

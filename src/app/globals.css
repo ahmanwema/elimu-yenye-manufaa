@@ -1659,6 +1659,96 @@ code {
 .board-canvas.can-write {
   cursor: crosshair;
 }
+/* Pages: the big board, and beside it (inline-end) a strip of every page with "+" under it. */
+.board-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 9.5rem;
+  gap: var(--space-2);
+  align-items: start;
+}
+.board-pages {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  max-block-size: 70dvh;
+  overflow-y: auto;
+  padding-inline-end: 2px;
+}
+.board-pages ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.board-thumb {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #ffffff;
+}
+button.board-thumb {
+  cursor: pointer;
+}
+.board-thumb[aria-current="page"] {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+.board-thumb-canvas {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 9;
+  direction: ltr;
+}
+.board-thumb-number {
+  position: absolute;
+  inset-block-end: 2px;
+  inset-inline-start: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #13203a;
+  background: rgb(255 255 255 / 0.85);
+  border-radius: 4px;
+  padding-inline: 4px;
+}
+.board-new-page {
+  inline-size: 100%;
+}
+/* Phone: the strip goes under the board and scrolls sideways. */
+@media (max-width: 700px) {
+  .board-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .board-pages {
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    align-items: center;
+    max-block-size: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-block-end: 4px;
+  }
+  .board-pages ol {
+    grid-auto-flow: column;
+    grid-auto-columns: 6.5rem;
+  }
+  .board-new-page {
+    inline-size: auto;
+    white-space: nowrap;
+  }
+}
+.live-board:fullscreen {
+  background: var(--surface-bg);
+  align-content: center;
+  padding: var(--space-3);
+}
+.live-board:fullscreen .board-pages {
+  max-block-size: 85dvh;
+}
 .board:fullscreen {
   background: var(--surface-bg);
   display: grid;

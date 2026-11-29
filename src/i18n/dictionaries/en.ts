@@ -547,8 +547,8 @@ export const en = {
     board: {
       pen: "Pen",
       eraser: "Eraser",
-      clear: "Clear board",
-      clearConfirm: "Clear the whole board and start a new page?",
+      newPage: "＋ New page",
+      pages: "Board pages",
       page: "Page {page}",
       offline: "Board is a little behind (network)",
       fullscreen: "⛶ Full screen",

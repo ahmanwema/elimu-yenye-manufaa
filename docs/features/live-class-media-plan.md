@@ -220,3 +220,14 @@ message quotas. Recording egress is not part of this phase.
   recordings: board only. Parents: no. "▶ Replay" on the class page for ended lessons (students now see ended lessons).
 - **Limits:** a browser closed abruptly loses at most the current piece; the teacher's page must stay open for the
   audio to be recorded; strokes appear at the time they were stored (end of the stroke), not point by point.
+
+## 11. Board pages (2026-11-29, A161)
+
+- **Pages, not wiping:** a teaching role taps "＋" for a fresh page or taps a page in the strip to bring it back; the
+  class follows. Stored as a `PAGE` row (its `page` is the page shown from then on); a stroke belongs to the page
+  shown when the server stores it. Page rules live in `src/lib/board-pages.ts` (`pageAfter`, `boardPages`).
+- **Layout:** big board, and a strip of thumbnails at the inline end (under the board, scrolling sideways, below
+  700 px). Full screen covers both.
+- **Replay timing:** `drawn_ms` (pen down → sending, client stopwatch) lets the replay draw each stroke over the time it
+  took, ending at the server receive time, in step with the audio. Strokes from before this have no timing and are
+  drawn over 0.4 s.

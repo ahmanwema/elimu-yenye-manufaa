@@ -142,7 +142,7 @@ describe("lesson replay (M6b)", () => {
     const row = await db.recordingAudioChunk.findUniqueOrThrow({ where: { id: p.chunkId } });
     storage.put(RECORDING_BUCKET, row.storageObjectKey, 2048);
     await finishRecordingChunk(db, storage, await as(U.teacherA), { chunkId: p.chunkId, durationMs: 60_000 }, new Date(start + 61_000));
-    await storeWhiteboardStroke(db, await as(U.teacherA), { connectionId: lesson.teacher.connectionId, strokeId: randomUUID(), tool: "PEN", points: [[0.1, 0.1], [0.2, 0.2]] }, { now: new Date(start + 5_000) });
+    await storeWhiteboardStroke(db, await as(U.teacherA), { connectionId: lesson.teacher.connectionId, strokeId: randomUUID(), tool: "PEN", points: [[0.1, 0.1], [0.2, 0.2]], drawnMs: 2_500 }, { now: new Date(start + 5_000) });
     await endSession(db, await as(U.teacherA), { sessionId: lesson.sessionId }, { now: new Date(start + 120_000) });
     return lesson;
   }
@@ -153,7 +153,7 @@ describe("lesson replay (M6b)", () => {
       const r = await getSessionReplay(db, storage, await as(who), sessionId);
       expect(r.hasAudio).toBe(true);
       expect(r.pieces).toEqual([expect.objectContaining({ seq: 1, startMs: 1_000, durationMs: 60_000, url: expect.stringContaining(`/download/${RECORDING_BUCKET}/`) })]);
-      expect(r.strokes).toEqual([expect.objectContaining({ seq: 1, atMs: 5_000, tool: "PEN" })]);
+      expect(r.strokes).toEqual([expect.objectContaining({ seq: 1, atMs: 5_000, drawMs: 2_500, tool: "PEN" })]);
       expect(r.durationMs).toBe(120_000);
     }
   });

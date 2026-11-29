@@ -22,12 +22,14 @@ const HIDDEN: readonly string[] = ["REVOKED", "REJECTED"];
 export type ReplayStroke = {
   seq: number;
   page: number;
-  tool: "PEN" | "ERASER" | "CLEAR";
+  tool: "PEN" | "ERASER" | "CLEAR" | "PAGE";
   color: string | null;
   width: number | null;
   points: [number, number][];
-  /** Milliseconds from the start of the replay timeline. */
+  /** Milliseconds from the start of the replay timeline: when the stroke was finished. */
   atMs: number;
+  /** How long it took to draw (0 when unknown); the replay draws it from atMs - drawMs to atMs. */
+  drawMs: number;
 };
 export type ReplayPiece = { seq: number; startMs: number; durationMs: number; url: string; mimeType: string };
 
@@ -69,7 +71,7 @@ export async function getSessionReplay(db: PrismaClient, storage: ObjectStorage,
   const strokes = await db.liveWhiteboardStroke.findMany({
     where: { sessionId: session.id },
     orderBy: { seq: "asc" },
-    select: { seq: true, page: true, tool: true, color: true, width: true, points: true, createdAt: true },
+    select: { seq: true, page: true, tool: true, color: true, width: true, points: true, drawnMs: true, createdAt: true },
     take: 20_000,
   });
   const replayStrokes: ReplayStroke[] = strokes.map((s) => ({
@@ -80,6 +82,7 @@ export async function getSessionReplay(db: PrismaClient, storage: ObjectStorage,
     width: s.width,
     points: s.points as [number, number][],
     atMs: Math.max(0, s.createdAt.getTime() - origin),
+    drawMs: s.drawnMs ?? 0,
   }));
 
   const lastPiece = pieces.at(-1);

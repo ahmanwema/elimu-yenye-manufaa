@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isInk, pageAfter, type BoardTool } from "@/lib/board-pages";
 
 /**
  * Lesson replay (media plan M6b, A160): the board redraws itself in time with the lesson audio,
@@ -8,12 +9,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * phone. Without audio (lesson not recorded) the board still replays on its own clock.
  */
 
-type Tool = "PEN" | "ERASER" | "CLEAR";
-export type ReplayStroke = { seq: number; page: number; tool: Tool; color: string | null; width: number | null; points: [number, number][]; atMs: number };
+type Tool = BoardTool;
+export type ReplayStroke = { seq: number; page: number; tool: Tool; color: string | null; width: number | null; points: [number, number][]; atMs: number; drawMs: number };
 export type ReplayPiece = { seq: number; startMs: number; durationMs: number; url: string; mimeType: string };
 export type ReplayLabels = { play: string; pause: string; page: string; prevPage: string; nextPage: string; noAudio: string; empty: string };
 
-const DRAW_MS = 400; // a stroke appears over the last 0.4 s before its time
+// A stroke is drawn over the time it took to write (drawMs), finishing when the server received
+// it, so the writing keeps pace with the voice. Older strokes without that time take 0.4 s.
+const DRAW_MS = 400;
+const drawTime = (s: ReplayStroke) => (s.drawMs > 0 ? s.drawMs : DRAW_MS);
 const COLOR = "#13203a";
 
 function fmt(ms: number) {
@@ -69,9 +73,14 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
     raf.current = requestAnimationFrame(() => tickRef.current());
   };
 
-  // Page starts: the replay time of the first stroke after each CLEAR.
-  const pageStarts = [0, ...strokes.filter((s) => s.tool === "CLEAR").map((s) => s.atMs + 1)];
-  const pageAt = (ms: number) => pageStarts.filter((p) => p <= ms).length;
+  // Page changes in time: [when, page shown from then on]. A PAGE row (the teacher tapped "+" or
+  // an earlier page) or an old CLEAR moves the board; the first entry is the start.
+  const pageChanges: [number, number][] = [[0, 1]];
+  for (const s of strokes) {
+    const next = pageAfter(s);
+    if (next !== pageChanges[pageChanges.length - 1][1]) pageChanges.push([s.tool === "CLEAR" ? s.atMs + 1 : s.atMs, next]);
+  }
+  const changeAt = (ms: number) => pageChanges.filter(([at]) => at <= ms).length - 1;
 
   const draw = useCallback(
     (ms: number) => {
@@ -81,14 +90,16 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
       const W = canvas.width;
       const H = canvas.height;
       ctx.clearRect(0, 0, W, H);
-      const visible = strokes.filter((s) => s.atMs - DRAW_MS <= ms);
-      let start = 0;
-      visible.forEach((s, i) => {
-        if (s.tool === "CLEAR" && s.atMs <= ms) start = i + 1;
-      });
-      for (const s of visible.slice(start)) {
-        if (s.tool === "CLEAR" || s.points.length === 0) continue;
-        const share = Math.min(1, Math.max(0, (ms - (s.atMs - DRAW_MS)) / DRAW_MS));
+      // The page shown at this moment, and the ink on it so far.
+      let shown = 1;
+      for (const s of strokes) {
+        if (!isInk(s) && s.atMs <= ms) shown = pageAfter(s);
+      }
+      for (const s of strokes) {
+        const d = drawTime(s);
+        if (s.atMs - d > ms) continue;
+        if (!isInk(s) || s.page !== shown || s.points.length === 0) continue;
+        const share = Math.min(1, Math.max(0, (ms - (s.atMs - d)) / d));
         const pts = s.points.slice(0, Math.max(1, Math.ceil(s.points.length * share)));
         ctx.save();
         ctx.globalCompositeOperation = s.tool === "ERASER" ? "destination-out" : "source-over";
@@ -210,7 +221,8 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
   }, []);
 
   if (strokes.length === 0 && !hasAudio) return <p className="empty-state">{labels.empty}</p>;
-  const page = pageAt(t);
+  const change = changeAt(t);
+  const page = pageChanges[change][1];
 
   return (
     <div className="live-board replay">
@@ -224,11 +236,11 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
         <span className="muted">
           {fmt(t)} / {fmt(durationMs)}
         </span>
-        <button type="button" className="button button-secondary button-sm" disabled={page <= 1} onClick={() => seek(pageStarts[page - 2] ?? 0)}>
+        <button type="button" className="button button-secondary button-sm" disabled={change <= 0} onClick={() => seek(pageChanges[change - 1]?.[0] ?? 0)}>
           {labels.prevPage}
         </button>
         <span className="muted">{labels.page.replace("{page}", String(page))}</span>
-        <button type="button" className="button button-secondary button-sm" disabled={page >= pageStarts.length} onClick={() => seek(pageStarts[page] ?? durationMs)}>
+        <button type="button" className="button button-secondary button-sm" disabled={change >= pageChanges.length - 1} onClick={() => seek(pageChanges[change + 1]?.[0] ?? durationMs)}>
           {labels.nextPage}
         </button>
       </div>

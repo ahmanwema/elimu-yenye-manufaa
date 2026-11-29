@@ -548,8 +548,8 @@ export const sw: Dictionary = {
     board: {
       pen: "Kalamu",
       eraser: "Kifutio",
-      clear: "Futa ubao",
-      clearConfirm: "Futa ubao wote na uanze ukurasa mpya?",
+      newPage: "＋ Ukurasa mpya",
+      pages: "Kurasa za ubao",
       page: "Ukurasa {page}",
       offline: "Ubao unachelewa kidogo (mtandao)",
       fullscreen: "⛶ Skrini nzima",
