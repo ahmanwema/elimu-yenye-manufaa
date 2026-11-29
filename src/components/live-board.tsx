@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { boardPages, isInk, type BoardTool } from "@/lib/board-pages";
+import { serverNow, syncServerClock } from "@/lib/server-clock";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { whiteboardStoreAction, whiteboardStrokesAction } from "@/server/actions/live-class";
 
@@ -237,6 +238,11 @@ export function LiveBoard({
     [catchUp, schedule],
   );
 
+  // A writer measures the server clock up front, so its first stroke already has a good time.
+  useEffect(() => {
+    if (canWrite) void syncServerClock();
+  }, [canWrite]);
+
   // --- Channel, initial load, re-sync ---------------------------------------------------------
   useEffect(() => {
     let cancelled = false;
@@ -311,12 +317,12 @@ export function LiveBoard({
   }, [myProfileId, send]);
 
   const store = useCallback(
-    async (s: Stroke, points: Pt[], drawnMs = 0) => {
+    async (s: Stroke, points: Pt[], drawnMs = 0, finishedAt?: number) => {
       if (!connectionId) return;
       const result = await whiteboardStoreAction(
         s.tool === "PAGE"
           ? { connectionId, strokeId: s.strokeId, tool: "PAGE", page: s.page, points: [] }
-          : { connectionId, strokeId: s.strokeId, tool: s.tool, color: s.color ?? undefined, width: s.width ?? undefined, points, drawnMs: Math.min(120_000, Math.max(0, Math.round(drawnMs))) },
+          : { connectionId, strokeId: s.strokeId, tool: s.tool, color: s.color ?? undefined, width: s.width ?? undefined, points, drawnMs: Math.min(120_000, Math.max(0, Math.round(drawnMs))), finishedAt },
       );
       if (result.status === "ok" && result.data) {
         s.seq = result.data.seq;
@@ -341,7 +347,7 @@ export function LiveBoard({
     flush();
     drawing.current = null;
     const s = strokes.current.get(d.id);
-    if (s) void store(s, d.points, performance.now() - d.began);
+    if (s) void store(s, d.points, performance.now() - d.began, serverNow());
   }, [flush, store]);
 
   const point = (e: React.PointerEvent<HTMLCanvasElement>): Pt => {

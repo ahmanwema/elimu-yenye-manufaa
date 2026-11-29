@@ -231,3 +231,7 @@ message quotas. Recording egress is not part of this phase.
 - **Replay timing:** `drawn_ms` (pen down → sending, client stopwatch) lets the replay draw each stroke over the time it
   took, ending at the server receive time, in step with the audio. Strokes from before this have no timing and are
   drawn over 0.4 s.
+- **Timeline clock:** a server action can wait seconds in the browser's action queue, so neither the piece reservation
+  nor the stroke store marks the real moment. Browsers measure the server clock through `/api/time` and report the
+  piece's real start (`MediaRecorder.onstart`) and the stroke's finishing time; the server accepts them within a short
+  window.

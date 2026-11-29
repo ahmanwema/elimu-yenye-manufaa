@@ -67,6 +67,10 @@ export async function autoStartRecording(db: PrismaClient, actor: Actor, session
   }
 }
 
+/** A reported real start of a piece is believed only this close to when it was reserved. */
+export const PIECE_START_WINDOW_BEFORE_MS = 5_000;
+export const PIECE_START_WINDOW_AFTER_MS = 60_000;
+
 async function loadOwnRecording(db: PrismaClient, actor: Actor, recordingId: string, now: Date) {
   const r = await db.recording.findUnique({
     where: { id: recordingId },
@@ -119,18 +123,38 @@ export async function beginRecordingChunk(db: PrismaClient, storage: ObjectStora
 
 /** The piece was uploaded: check what is really stored, then count it. Idempotent. */
 export async function finishRecordingChunk(db: PrismaClient, storage: ObjectStorage, actor: Actor, input: unknown, now: Date = new Date()) {
-  const parsed = z.object({ chunkId: z.uuid(), durationMs: z.number().int().min(1).max(600_000) }).safeParse(input);
+  const parsed = z
+    .object({
+      chunkId: z.uuid(),
+      durationMs: z.number().int().min(1).max(600_000),
+      /** When the piece really started recording, on the server's clock as the browser measured it (A161). */
+      startedAt: z.number().int().positive().optional(),
+    })
+    .safeParse(input);
   if (!parsed.success) throw new DomainError("invalid_input");
   const c = await db.recordingAudioChunk.findUnique({
     where: { id: parsed.data.chunkId },
-    select: { id: true, recordingId: true, storageObjectKey: true, finalizedAt: true },
+    select: { id: true, recordingId: true, storageObjectKey: true, finalizedAt: true, createdAt: true },
   });
   if (!c) throw new AuthorizationError();
-  await loadOwnRecording(db, actor, c.recordingId, now);
+  const rec = await loadOwnRecording(db, actor, c.recordingId, now);
   if (c.finalizedAt) return;
   const stat = await storage.statObject(RECORDING_BUCKET, c.storageObjectKey);
   if (!stat.exists || stat.byteSize <= 0 || stat.byteSize > MAX_RECORDING_AUDIO_CHUNK_BYTES) throw new DomainError("invalid_media");
-  await db.recordingAudioChunk.update({ where: { id: c.id }, data: { finalizedAt: now, byteSize: stat.byteSize, durationMs: parsed.data.durationMs } });
+  // The piece was reserved before it started; the answer can reach the browser seconds later (the
+  // server-action queue), so the reserved time can be early. Use the real start when it is plausible.
+  const started = parsed.data.startedAt;
+  const reserved = c.createdAt.getTime();
+  const realStart = started !== undefined && started >= reserved - PIECE_START_WINDOW_BEFORE_MS && started <= Math.min(reserved + PIECE_START_WINDOW_AFTER_MS, now.getTime()) ? started : null;
+  await db.recordingAudioChunk.update({
+    where: { id: c.id },
+    data: {
+      finalizedAt: now,
+      byteSize: stat.byteSize,
+      durationMs: parsed.data.durationMs,
+      ...(realStart !== null ? { startOffsetMs: Math.max(0, realStart - rec.startedAt.getTime()) } : {}),
+    },
+  });
 }
 
 /**

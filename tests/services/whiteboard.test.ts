@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthorizationError } from "@/server/authz/policy";
 import { createScheduledSession, endSession, grantWhiteboard, joinSession, removeParticipant, revokeWhiteboard, startSession } from "@/server/services/live-sessions";
-import { listWhiteboardStrokes, pageAfter, storeWhiteboardStroke, whiteboardWriters } from "@/server/services/whiteboard";
+import { listWhiteboardStrokes, pageAfter, storeWhiteboardStroke, strokeTime, whiteboardWriters } from "@/server/services/whiteboard";
 import { asUser } from "../db/harness";
 import { actor, createTestPrisma } from "../db/prisma";
 import { U } from "../support/fixture";
@@ -62,6 +62,20 @@ describe("storing strokes", () => {
     await grantWhiteboard(db, await as(U.teacherA), { participantId: x.participantId }, When(62));
     await expect(storeWhiteboardStroke(db, await as(U.studentX), goTo(x.connectionId, 2), When(63))).rejects.toBeInstanceOf(AuthorizationError);
     expect((await storeWhiteboardStroke(db, await as(U.studentX), pen(x.connectionId), When(63))).page).toBe(1);
+  });
+
+  it("a stroke goes on the replay at its reported finishing time when that is plausible (A161)", async () => {
+    const { teacher } = await liveBoard();
+    const now = at(62);
+    const late = { ...pen(teacher.connectionId), drawnMs: 1_500, finishedAt: now.getTime() - 6_000 }; // store waited 6 s in the queue
+    await storeWhiteboardStroke(db, await as(U.teacherA), late, { now });
+    const row = await db.liveWhiteboardStroke.findUniqueOrThrow({ where: { sessionId_strokeId: { sessionId: (await db.liveSessionConnection.findUniqueOrThrow({ where: { id: teacher.connectionId } })).sessionId, strokeId: late.strokeId } } });
+    expect(row.createdAt.getTime()).toBe(now.getTime() - 6_000);
+    expect(row.drawnMs).toBe(1_500);
+    expect(strokeTime(undefined, now)).toEqual(now);
+    expect(strokeTime(now.getTime() - 61_000, now)).toEqual(now); // too far back
+    expect(strokeTime(now.getTime() + 5_000, now)).toEqual(now); // in the future
+    expect(strokeTime(now.getTime() + 1_000, now)).toEqual(now); // small clock error: never later than now
   });
 
   it("pageAfter: a PAGE row moves the board; an old CLEAR row closed its page", () => {

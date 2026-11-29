@@ -1371,7 +1371,7 @@ model LiveWhiteboardStroke {
   points          Json
   /// How long the stroke took to draw (client stopwatch; the replay draws it over this time).
   drawnMs         Int?           @map("drawn_ms")
-  /// When the stroke was drawn (client time is not trusted: server receive time).
+  /// When the stroke was finished: the browser's report on the server clock if plausible (within the last minute), else server receive time (A161).
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   session LiveSession @relation(fields: [sessionId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)

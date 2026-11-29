@@ -6,6 +6,7 @@ import {
   recordingChunkBeginAction,
   recordingChunkFinishAction,
 } from "@/server/actions/live-class";
+import { serverNow, syncServerClock } from "@/lib/server-clock";
 
 /** What the server tells the recording teacher's page (session-audio.ts → recorderPlan). */
 export type RecorderPlan = {
@@ -105,6 +106,19 @@ export function useSessionRecorder(
     if (!mime) return;
     const ctx = new AudioContext();
     void ctx.resume().catch(() => {});
+    // Browsers start audio only after a tap; resume on the next one if needed.
+    const wake = () => void ctx.resume().catch(() => {});
+    document.addEventListener("pointerdown", wake);
+    const running = new Promise<void>((resolve) => {
+      const check = () => {
+        if (ctx.state === "running") {
+          ctx.removeEventListener("statechange", check);
+          resolve();
+        }
+      };
+      ctx.addEventListener("statechange", check);
+      check();
+    });
     const r: Recorder = {
       ctx,
       dest: ctx.createMediaStreamDestination(),
@@ -130,6 +144,7 @@ export function useSessionRecorder(
       type: string,
       blob: Blob,
       durationMs: number,
+      startedAt: number | undefined,
     ) => {
       if (blob.size === 0) return;
       try {
@@ -143,6 +158,7 @@ export function useSessionRecorder(
           await recordingChunkFinishAction({
             chunkId,
             durationMs: Math.max(1, durationMs),
+            startedAt,
           });
       } catch {
         // A lost piece leaves a gap in the replay; the lesson itself is not affected.
@@ -169,13 +185,18 @@ export function useSessionRecorder(
       }
       if (!begun || r.stopped) return;
       r.seq++;
+      // A suspended AudioContext produces no sound at all, so a piece started then would hold
+      // less audio than its length and run ahead of the board: wait until it is running.
+      if (ctx.state !== "running") await running;
+      if (r.stopped) return;
       const piece = begun;
       const mr = new MediaRecorder(r.dest.stream, {
         mimeType: mime,
         audioBitsPerSecond: 32_000,
       });
       const parts: Blob[] = [];
-      const startedAt = performance.now();
+      let startedAt = performance.now();
+      let startedOnServer: number | undefined;
       mr.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data);
       };
@@ -186,7 +207,12 @@ export function useSessionRecorder(
           piece.mimeType,
           new Blob(parts, { type: piece.mimeType }),
           Math.round(performance.now() - startedAt),
+          startedOnServer,
         );
+      mr.onstart = () => {
+        startedAt = performance.now();
+        startedOnServer = serverNow();
+      };
       mr.start();
       r.current = mr;
       r.timer = setTimeout(() => {
@@ -194,10 +220,11 @@ export function useSessionRecorder(
         void nextPiece();
       }, PIECE_MS);
     };
-    void nextPiece();
+    void syncServerClock().finally(() => void nextPiece());
 
     return () => {
       r.stopped = true;
+      document.removeEventListener("pointerdown", wake);
       if (r.timer) clearTimeout(r.timer);
       if (r.current && r.current.state !== "inactive") r.current.stop(); // its onstop uploads the last piece
       room

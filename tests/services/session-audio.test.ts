@@ -89,6 +89,20 @@ describe("audio pieces", () => {
     expect(await db.recordingAudioChunk.findUniqueOrThrow({ where: { id: begun.chunkId } })).toMatchObject({ byteSize: 4096, durationMs: 60_000, finalizedAt: later });
   });
 
+  it("the piece's real start (browser, on the server clock) replaces the reserved time when plausible (A161)", async () => {
+    const { teacher, recordingId } = await recordedLesson();
+    const t0 = ((await db.recording.findUniqueOrThrow({ where: { id: recordingId } })).startedAt as Date).getTime();
+    const one = await beginRecordingChunk(db, storage, await as(U.teacherA), piece(recordingId, teacher.connectionId, 1), new Date(t0 + 1_000));
+    const two = await beginRecordingChunk(db, storage, await as(U.teacherA), piece(recordingId, teacher.connectionId, 2), new Date(t0 + 2_000));
+    for (const c of [one, two]) storage.put(RECORDING_BUCKET, (await db.recordingAudioChunk.findUniqueOrThrow({ where: { id: c.chunkId } })).storageObjectKey, 2048);
+    // The answer reached the browser 6 s late (server-action queue): the piece really began at +7 s.
+    await finishRecordingChunk(db, storage, await as(U.teacherA), { chunkId: one.chunkId, durationMs: 60_000, startedAt: t0 + 7_000 }, new Date(t0 + 70_000));
+    expect((await db.recordingAudioChunk.findUniqueOrThrow({ where: { id: one.chunkId } })).startOffsetMs).toBe(7_000);
+    // Far from when it was reserved: not believed, the reserved time stays.
+    await finishRecordingChunk(db, storage, await as(U.teacherA), { chunkId: two.chunkId, durationMs: 60_000, startedAt: t0 + 200_000 }, new Date(t0 + 300_000));
+    expect((await db.recordingAudioChunk.findUniqueOrThrow({ where: { id: two.chunkId } })).startOffsetMs).toBe(2_000);
+  });
+
   it("a taken position is a conflict; unsupported formats and oversized files are refused", async () => {
     const { teacher, recordingId } = await recordedLesson();
     const t = await as(U.teacherA);

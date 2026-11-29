@@ -30,6 +30,8 @@ const strokeSchema = z
     page: z.number().int().min(1).max(MAX_BOARD_PAGES).optional(),
     /** Pen down to sending, in ms (a stopwatch, not a clock): lets the replay keep pace with the voice. */
     drawnMs: z.number().int().min(0).max(120_000).optional(),
+    /** When the stroke was finished, on the server's clock as the browser measured it (A161). */
+    finishedAt: z.number().int().positive().optional(),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     width: z.number().finite().gt(0).max(0.2).optional(),
     points: z.array(z.tuple([coord, coord])).max(MAX_STROKE_POINTS),
@@ -41,6 +43,22 @@ type Tool = BoardTool;
 export { pageAfter };
 
 const TEACHING = ["PRIMARY_TEACHER", "CO_TEACHER", "SUBSTITUTE_TEACHER"] as const;
+
+/** How far back a reported finishing time may lie (a store that waited in the browser's queue). */
+export const STROKE_TIME_WINDOW_MS = 60_000;
+
+/**
+ * Pure: the time a stroke goes on the replay timeline. The browser reports when it was finished
+ * on the server's clock (measured through /api/time), because the store itself can wait several
+ * seconds in the browser's server-action queue. Only a time from the last minute up to now (plus
+ * a little clock error) is believed; anything else falls back to the time the server received it.
+ */
+export function strokeTime(finishedAt: number | undefined, now: Date): Date {
+  if (finishedAt === undefined) return now;
+  const t = now.getTime();
+  if (finishedAt < t - STROKE_TIME_WINDOW_MS || finishedAt > t + 2_000) return now;
+  return new Date(Math.min(finishedAt, t));
+}
 
 export type StoredStroke = {
   seq: number;
@@ -75,6 +93,7 @@ export async function storeWhiteboardStroke(db: PrismaClient, actor: Actor, inpu
   if (s.tool === "PAGE" && !(TEACHING as readonly string[]).includes(conn.participant.role)) throw new AuthorizationError();
   const session = await db.liveSession.findUniqueOrThrow({ where: { id: conn.sessionId }, select: { id: true, tenantId: true, classId: true } });
   const now = options.now ?? new Date();
+  const drawnAt = strokeTime(s.finishedAt, now);
 
   return db.$transaction(async (tx) => {
     await lockSession(tx, session.id);
@@ -106,7 +125,7 @@ export async function storeWhiteboardStroke(db: PrismaClient, actor: Actor, inpu
           width: s.tool === "PAGE" ? null : (s.width ?? 0.004),
           points: s.points.map(([x, y]) => [round(x), round(y)]),
           drawnMs: s.tool === "PAGE" ? null : (s.drawnMs ?? null),
-          createdAt: now,
+          createdAt: drawnAt,
         },
       });
     } catch (error) {

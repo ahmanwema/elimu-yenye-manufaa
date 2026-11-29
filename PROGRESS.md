@@ -876,3 +876,16 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - DEV (owner-approved): `prisma migrate deploy` applied exactly `20261129000100_whiteboard_pages`; `compare-schema.mjs` →
   "No differences" (37 tables / 427 columns / 206 constraints / 119 indexes / 36 enums / 14 policies / 14 functions /
   8 triggers / 74 grants).
+
+## 2026-11-29 — Replay: voice ~5 s ahead of the writing (A161 follow-up)
+
+- Owner: live is in step, but in the replay the voice runs ~5 s ahead of the board. DEV data of that lesson: piece 1
+  reserved at +17.5 s, piece 2 at +90.2 s although piece 1 ended at +77.5 s — a 12.7 s gap that is not in the audio.
+  Cause: times were taken when the server HANDLED a server action, but Next.js runs one browser's actions one at a
+  time, so a reservation (and a stroke store) can wait seconds in that queue.
+- Fix: `/api/time` (plain route, outside the action queue) + `src/lib/server-clock.ts` (NTP-style, shortest of 4 round
+  trips). The recorder reports each piece's real start (`MediaRecorder.onstart`) and the board each stroke's finishing
+  time, on the server clock. The server believes them only in a window (piece: 5 s before to 60 s after it was
+  reserved, never in the future; stroke: the last 60 s, never in the future), else keeps its own time. The recorder
+  also waits for a running AudioContext before starting a piece and resumes it on the next tap.
+- Tests: piece real start accepted / implausible ignored; stroke time accepted / out-of-window ignored.
