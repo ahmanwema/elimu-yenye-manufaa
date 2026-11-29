@@ -1613,6 +1613,88 @@ code {
   font-weight: 600;
 }
 
+/* ---- Live page and the "start a lesson" window (owner request 2026-11-29) ---- */
+.live-hub-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.live-hub-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-inline-start: 4px solid var(--accent-danger, #e5484d);
+}
+.live-hub-item .button {
+  min-block-size: 3rem;
+}
+.start-lesson-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-2);
+}
+.start-lesson-button {
+  display: grid;
+  gap: 2px;
+  text-align: start;
+  padding: var(--space-3);
+  min-block-size: 4.5rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface-raised, var(--surface-bg));
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.start-lesson-button:hover,
+.start-lesson-button:focus-visible {
+  border-color: var(--accent-primary);
+}
+.start-lesson-name {
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+.start-lesson-sub {
+  color: var(--text-muted, inherit);
+  font-size: 0.85rem;
+}
+.start-lesson-dialog {
+  inline-size: min(28rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-bg);
+  color: inherit;
+}
+.start-lesson-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.start-lesson-panel {
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+.start-lesson-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.start-lesson-head h2 {
+  margin: 0;
+}
+.start-lesson-panel form:first-of-type .button {
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  font-size: 1.15rem;
+}
+.start-lesson-or {
+  margin-block: var(--space-2) 0;
+  font-size: 1rem;
+}
+
 /* ---- Live board (M3) ---- */
 .live-board {
   display: grid;

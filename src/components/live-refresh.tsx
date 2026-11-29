@@ -23,7 +23,8 @@ export function LiveRefresh({ intervalMs = 5000 }: { intervalMs?: number }) {
 
   useEffect(() => {
     const tick = () => {
-      if (document.hidden || pendingRef.current) return;
+      // Not while a window (e.g. "start a lesson") is open over the page, nor in a hidden tab.
+      if (document.hidden || pendingRef.current || document.querySelector("dialog[open]")) return;
       pendingRef.current = true;
       startTransition(() => router.refresh());
     };

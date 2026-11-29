@@ -13,6 +13,7 @@ import { getTenant } from "@/server/data/tenants";
 import { getTenantClassSettings, listActiveTeachers, listClasses } from "@/server/services/classes";
 import { listPaymentSubmissions } from "@/server/services/enrollments";
 import { timeZoneOptions } from "@/lib/timezone";
+import { StartLessonButton } from "../../../live/start-lesson-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getDictionary()).live.classesTitle, robots: { index: false } };
@@ -61,6 +62,9 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
   // Offsets in the labels are for the current date (display only).
   const tzOptions = admin ? timeZoneOptions(new Date(), settings.timezone) : { common: [], all: [] };
   const ceiling = (n: number | null) => (n === null ? l.noCeiling : String(n));
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: settings.timezone ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  // Who sees "Start" on a class card (display only; the action re-authorizes): its teachers and the Markaz Admin.
+  const mayStart = (c: (typeof classes)[number]) => c.status === "ACTIVE" && (admin || c.teachers.some((t) => t.teacherProfileId === actor.profileId));
 
   return (
     <>
@@ -101,6 +105,18 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
                         : format(l.seatsUnlimited, { taken: c._count.enrollments })}
                     </span>
                   </p>
+                  {mayStart(c) ? (
+                    <StartLessonButton
+                      locale={locale}
+                      dict={dict}
+                      classId={c.id}
+                      className={c.name}
+                      timezoneSet={settings.timezone !== null}
+                      today={today}
+                      label={l.hub.start}
+                      buttonClass="button button-primary button-sm"
+                    />
+                  ) : null}
                 </li>
               );
             })}

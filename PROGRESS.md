@@ -889,3 +889,15 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   reserved, never in the future; stroke: the last 60 s, never in the future), else keeps its own time. The recorder
   also waits for a running AudioContext before starting a piece and resumes it on the next tap.
 - Tests: piece real start accepted / implausible ignored; stroke time accepted / out-of-window ignored.
+
+## 2026-11-29 — "Live" in the navigation; the start-a-lesson window (A162)
+
+- Owner: add a Live item beside Home / Markaz / Classes / Account where a student finds every lesson going on now; a
+  teacher taps a class (e.g. "lugha", "Mazoezi") and a window opens to plan a lesson or "Start now" straight into class.
+- `src/server/services/live-hub.ts` (`getLiveHub`: live lessons the person may enter + classes they may start),
+  `/[locale]/live` page (self-refreshing; paused while a window is open), `StartLessonDialog` (native <dialog>,
+  showModal, focus on "Start now", Esc / backdrop closes) with server-rendered forms (`live/start-lesson-forms.tsx`),
+  "▶ Start" on class cards, nav key `live` with a broadcast icon (sw label "Live" by the owner's wording).
+- Tests: `tests/services/live-hub.test.ts` (2), navigation tests updated (Live after Home; phone bar keeps it).
+  Checked locally in headless Chrome as the teacher (desktop and 360 px): nav Mwanzo / Live / Markaz / Madarasa /
+  Akaunti, both classes as buttons, the window opens with focus on "▶ Anza sasa".

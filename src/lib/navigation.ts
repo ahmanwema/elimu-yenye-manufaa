@@ -1,7 +1,7 @@
 // Client-safe navigation helpers (no server imports). The links themselves are built
 // server-side from the Actor in src/server/navigation.ts.
 
-export const NAV_KEYS = ["home", "markaz", "classes", "payments", "platform", "account"] as const;
+export const NAV_KEYS = ["home", "live", "markaz", "classes", "payments", "platform", "account"] as const;
 export type NavKey = (typeof NAV_KEYS)[number];
 
 export type NavItem = { key: NavKey; href: string };

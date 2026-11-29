@@ -24,6 +24,12 @@ export function buildNav(actor: Actor | null, locale: Locale, preferredTenant?: 
   const base = `/${locale}`;
   const items: NavItem[] = [{ key: "home", href: base }];
 
+  // "Live" (owner request 2026-11-29): lessons going on now, and for teachers starting one. For
+  // anyone who studies or teaches in, or runs, a Markaz.
+  if (actor.memberships.some((m) => m.status === "ACTIVE" && (m.role === "STUDENT" || m.role === "TEACHER" || m.role === "MARKAZ_ADMIN"))) {
+    items.push({ key: "live", href: `${base}/live` });
+  }
+
   // A person in several Markaz: the one in the URL when given (buildNavByTenant), else the first.
   const staffTenant = firstActiveTenant(
     actor,
