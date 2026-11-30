@@ -964,3 +964,17 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   board never asked again. Page 1 was not affected, because it is stored when the lesson starts. Now a refused page
   picture (main board and strip) is asked for again after 0.5, 1, 2, 4, 8 and 16 s. The route and its rule are
   unchanged. E2E with the student present while the teacher turns pages 2 and 3: both shown, on retry 1 and 2.
+- Fix (owner report from the deployed app, 2026-12-01), part 1: after zooming, a student on a phone could not move
+  the page in any direction. The board let the browser zoom the whole page, and `overscroll-behavior: contain` kept
+  every one-finger drag over the board inside it. Now two fingers zoom a book page inside the board, up to 300%:
+  the sheet is scaled while pinching, and on release the point under the fingers stays put. One finger moves
+  around, and following the teacher stops. The board no longer holds drags at its edges. The 🔍 button steps up
+  from the current zoom. The ink canvas is kept at most 16 Mpx, because phones refuse larger ones.
+- Fix, part 2: after "+" for a blank page, the teacher lost the book arrows. A page without a book now shows
+  "‹ 📖 Rudi kitabuni · uk. N ›" for the nearest earlier book page (else a later one). The button goes back to that
+  board page, and the arrows open the book's previous or next page. New label `live.board.backToBook` (sw/en/ar).
+- E2E (phone with touch, teacher on desktop): **14/14 passed**. A pinch took the sheet from 338 to 1014 px while the
+  page zoom stayed at 1. One-finger drags moved the page down, sideways and back. On "+", the board offered
+  "Rudi kitabuni · uk. 1"; › opened book page 2; after another "+" it offered uk. 2 and went back; the student
+  followed. CDP's `synthesizeScrollGesture` does not scroll even a plain page in headless Chrome, so the drags are
+  real touch events.

@@ -560,6 +560,7 @@ export const ar: Dictionary = {
       bookPage: "ص {page} / {total}",
       prevBookPage: "الصفحة السابقة من الكتاب",
       nextBookPage: "الصفحة التالية من الكتاب",
+      backToBook: "📖 العودة إلى الكتاب · ص {page}",
       followTeacher: "↓ العودة إلى موضع المعلم",
       pickerTitle: "افتح من التحضير",
       resume: "▶ تابع من الصفحة {page}",

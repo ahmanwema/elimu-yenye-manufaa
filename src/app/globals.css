@@ -1794,10 +1794,9 @@ a.start-lesson-button {
 .board-scroll {
   max-block-size: min(78dvh, 1100px);
   overflow: auto;
-  overscroll-behavior: contain;
 }
 .board-canvas.can-scroll {
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: pan-x pan-y; /* two fingers zoom the page inside the board (live-board.tsx) */
 }
 .board-main {
   position: relative;

@@ -559,6 +559,7 @@ export const en = {
       bookPage: "p. {page} / {total}",
       prevBookPage: "Previous page of the book",
       nextBookPage: "Next page of the book",
+      backToBook: "📖 Back to the book · p. {page}",
       followTeacher: "↓ Back to where the teacher is",
       pickerTitle: "Open from your preparation",
       resume: "▶ Continue at page {page}",

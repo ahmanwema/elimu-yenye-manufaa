@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { boardPages, isInk, pageBindings, type BoardTool } from "@/lib/board-pages";
 import { serverNow, syncServerClock } from "@/lib/server-clock";
@@ -70,6 +70,7 @@ export type BoardLabels = {
   bookPage: string;
   prevBookPage: string;
   nextBookPage: string;
+  backToBook: string;
   followTeacher: string;
   pickerTitle: string;
   resume: string;
@@ -97,6 +98,8 @@ const BLANK = 16 / 9;
 const VIEW_MS = 200;
 const VIEW_REPEAT_MS = 5_000;
 const ZOOMS = [1, 1.5, 2];
+const MAX_ZOOM = 3; // two fingers zoom up to here; the 🔍 button steps through ZOOMS
+const MAX_CANVAS_PIXELS = 16_000_000; // phones refuse larger canvases; a very zoomed page draws ink a little softer
 const PICTURE_TRIES = 6; // a refused page picture is asked for again after 0.5, 1, 2, 4, 8 and 16 s
 
 /** Board order: stored strokes by seq, then strokes still in flight by arrival. */
@@ -461,9 +464,11 @@ export function LiveBoard({
     const canvas = canvasRef.current;
     if (!sheet || !canvas) return;
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = Math.max(1, Math.round(sheet.clientWidth * dpr));
-      canvas.height = Math.max(1, Math.round(sheet.clientHeight * dpr));
+      const w = Math.max(1, sheet.clientWidth);
+      const h = Math.max(1, sheet.clientHeight);
+      const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_CANVAS_PIXELS / (w * h)));
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
       schedule();
     };
     const observer = new ResizeObserver(resize);
@@ -694,11 +699,89 @@ export function LiveBoard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canTurnPages, currentMaterial, library]);
 
+  // On a page without a book (the teacher tapped "+" to write), the book the lesson was reading
+  // stays one tap away: the nearest earlier board page showing a book, else a later one.
+  const nearBookPage = boundId ? null : (pageNumbers.slice(0, page - 1).reverse().find((n) => bindings.get(n)) ?? pageNumbers.slice(page).find((n) => bindings.get(n)) ?? null);
+  const nearBook = nearBookPage ? (materials.get(bindings.get(nearBookPage)!) ?? null) : null;
+
   const bookStep = async (delta: number) => {
-    if (!currentMaterial) return;
-    const id = await findMaterialPage(currentMaterial.materialId, currentMaterial.pageNo + delta);
+    const from = currentMaterial ?? nearBook;
+    if (!from) return;
+    const id = await findMaterialPage(from.materialId, from.pageNo + delta);
     if (id) openMaterialPage(id);
   };
+
+  // --- Two fingers zoom a book page inside the board --------------------------------------------
+  // The browser does not zoom the board itself, so one finger can still move around a zoomed page.
+  // While pinching the sheet is only scaled (cheap); on release the zoom is set and the point
+  // under the fingers stays where it was.
+  const zoomRef = useRef(zoom);
+  const pinchable = useRef(false);
+  const pendingFocus = useRef<{ px: number; py: number; fx: number; fy: number } | null>(null);
+  useEffect(() => {
+    zoomRef.current = zoom;
+    pinchable.current = Boolean(currentMaterial) && !drawingTool;
+  });
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const sheet = sheetRef.current;
+    if (!wrap || !sheet) return;
+    let pinch: { d0: number; z0: number; z: number; px: number; py: number; fx: number; fy: number } | null = null;
+    const dist = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !pinchable.current) return;
+      const r = wrap.getBoundingClientRect();
+      const fx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+      const fy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+      pinch = { d0: Math.max(1, dist(e.touches)), z0: zoomRef.current, z: zoomRef.current, px: (wrap.scrollLeft + fx) / sheet.offsetWidth, py: (wrap.scrollTop + fy) / sheet.offsetHeight, fx, fy };
+      sheet.style.transformOrigin = `${pinch.px * 100}% ${pinch.py * 100}%`;
+      if (e.cancelable) e.preventDefault();
+    };
+    const move = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      pinch.z = Math.min(MAX_ZOOM, Math.max(1, (pinch.z0 * dist(e.touches)) / pinch.d0));
+      sheet.style.transform = `scale(${pinch.z / pinch.z0})`;
+    };
+    const end = () => {
+      if (!pinch) return;
+      const p = pinch;
+      pinch = null;
+      const z = Math.round(p.z * 20) / 20;
+      if (Math.abs(z - p.z0) < 0.01) {
+        sheet.style.transform = "";
+        return;
+      }
+      pendingFocus.current = p;
+      setZoom(z);
+      // Zooming by hand is looking around by hand: stop following the teacher's scrolling.
+      if (!canTurnPages && followingRef.current) {
+        followingRef.current = false;
+        setFollowing(false);
+      }
+    };
+    wrap.addEventListener("touchstart", start, { passive: false });
+    wrap.addEventListener("touchmove", move, { passive: false });
+    wrap.addEventListener("touchend", end);
+    wrap.addEventListener("touchcancel", end);
+    return () => {
+      wrap.removeEventListener("touchstart", start);
+      wrap.removeEventListener("touchmove", move);
+      wrap.removeEventListener("touchend", end);
+      wrap.removeEventListener("touchcancel", end);
+    };
+  }, [canTurnPages]);
+  useLayoutEffect(() => {
+    const f = pendingFocus.current;
+    const wrap = wrapRef.current;
+    const sheet = sheetRef.current;
+    if (!f || !wrap || !sheet) return;
+    pendingFocus.current = null;
+    sheet.style.transform = "";
+    programmatic.current = performance.now();
+    wrap.scrollLeft = f.px * sheet.offsetWidth - f.fx;
+    wrap.scrollTop = f.py * sheet.offsetHeight - f.fy;
+  }, [zoom]);
 
   return (
     <div ref={rootRef} className="live-board" data-realtime={rtStatus} data-page={page}>
@@ -740,6 +823,18 @@ export function LiveBoard({
               ›
             </button>
           </span>
+        ) : !currentMaterial && nearBook?.pageCount && nearBookPage && canTurnPages ? (
+          <span className="board-book-nav row">
+            <button type="button" className="button button-secondary button-sm" aria-label={labels.prevBookPage} disabled={nearBook.pageNo <= 1} onClick={() => void bookStep(-1)}>
+              ‹
+            </button>
+            <button type="button" className="button button-secondary button-sm" onClick={() => goToPage(nearBookPage)}>
+              {labels.backToBook.replace("{page}", String(nearBook.pageNo))}
+            </button>
+            <button type="button" className="button button-secondary button-sm" aria-label={labels.nextBookPage} disabled={nearBook.pageNo >= nearBook.pageCount} onClick={() => void bookStep(1)}>
+              ›
+            </button>
+          </span>
         ) : currentMaterial && known ? (
           <span className="muted">
             {currentMaterial.title} · {labels.bookPage.replace("{page}", String(currentMaterial.pageNo)).replace("{total}", String(currentMaterial.pageCount))}
@@ -748,7 +843,7 @@ export function LiveBoard({
         <span className="muted board-page">{labels.page.replace("{page}", String(page))}</span>
         {!online ? <span className="chip chip-warning">{labels.offline}</span> : null}
         {currentMaterial ? (
-          <button type="button" className="button button-secondary button-sm" aria-label={labels.zoom} onClick={() => setZoom((z) => ZOOMS[(ZOOMS.indexOf(z) + 1) % ZOOMS.length])}>
+          <button type="button" className="button button-secondary button-sm" aria-label={labels.zoom} onClick={() => setZoom((z) => ZOOMS.find((x) => x > z + 0.01) ?? ZOOMS[0])}>
             🔍 {Math.round(zoom * 100)}%
           </button>
         ) : null}

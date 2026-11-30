@@ -560,6 +560,7 @@ export const sw: Dictionary = {
       bookPage: "uk. {page} / {total}",
       prevBookPage: "Ukurasa uliotangulia wa kitabu",
       nextBookPage: "Ukurasa unaofuata wa kitabu",
+      backToBook: "📖 Rudi kitabuni · uk. {page}",
       followTeacher: "↓ Rudi alipo mwalimu",
       pickerTitle: "Fungua kutoka kwenye maandalizi",
       resume: "▶ Endelea ukurasa {page}",
