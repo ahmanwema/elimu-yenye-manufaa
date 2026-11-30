@@ -958,3 +958,9 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   upload), open the start window ("Mazoezi · book"), start. The board opens on book page 1 without opening the book
   picker. Turn to page 2; a student on a phone sees "📖 book · uk. 2" with no cover. End the lesson; the card shows
   "2 / 3"; the next lesson opens on book page 2. Test books were archived afterwards, and no lesson was left open.
+- Fix (owner report from the deployed app, phone): a student already in the lesson saw only book page 1. Later
+  pages showed a broken picture. Cause: the teacher's board broadcasts a page turn before the server stores it, and
+  until the store lands the picture route refuses the page (a student sees only pages shown in the lesson). The
+  board never asked again. Page 1 was not affected, because it is stored when the lesson starts. Now a refused page
+  picture (main board and strip) is asked for again after 0.5, 1, 2, 4, 8 and 16 s. The route and its rule are
+  unchanged. E2E with the student present while the teacher turns pages 2 and 3: both shown, on retry 1 and 2.

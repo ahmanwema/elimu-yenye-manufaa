@@ -97,6 +97,7 @@ const BLANK = 16 / 9;
 const VIEW_MS = 200;
 const VIEW_REPEAT_MS = 5_000;
 const ZOOMS = [1, 1.5, 2];
+const PICTURE_TRIES = 6; // a refused page picture is asked for again after 0.5, 1, 2, 4, 8 and 16 s
 
 /** Board order: stored strokes by seq, then strokes still in flight by arrival. */
 function ordered(strokes: Iterable<Stroke>) {
@@ -193,6 +194,15 @@ export function LiveBoard({
   });
   // Size of a page picture whose details have not arrived yet (it is shown from its id at once).
   const [natural, setNatural] = useState<Map<string, { width: number; height: number }>>(new Map());
+  // A student hears of a page turn before the server has stored it, and until then the picture is
+  // refused (a student sees only pages shown in the lesson). A refused picture is asked for again,
+  // a little later each time.
+  const [pictureTries, setPictureTries] = useState<Map<string, number>>(new Map());
+  const pictureFailed = (id: string) => {
+    const n = pictureTries.get(id) ?? 0;
+    if (n >= PICTURE_TRIES) return;
+    setTimeout(() => setPictureTries((prev) => ((prev.get(id) ?? 0) === n ? new Map(prev).set(id, n + 1) : prev)), 500 * 2 ** n);
+  };
   const materialsRef = useRef(materials);
   const [library, setLibrary] = useState<SessionMaterial[] | null>(initialLibrary);
   const [zoom, setZoom] = useState(1);
@@ -671,7 +681,10 @@ export function LiveBoard({
   const aspect = currentMaterial ? currentMaterial.width / currentMaterial.height : BLANK;
   // The hand tool scrolls a long page; on a blank page it is the pen again.
   const drawingTool = canWrite && !(tool === "MOVE" && currentMaterial);
-  const src = (id: string) => `/api/lesson-pages/${id}?s=${sessionId}`;
+  const src = (id: string) => {
+    const tries = pictureTries.get(id);
+    return `/api/lesson-pages/${id}?s=${sessionId}${tries ? `&r=${tries}` : ""}`;
+  };
 
   // Teacher: the next page of the book loads before it is asked for.
   useEffect(() => {
@@ -762,6 +775,7 @@ export function LiveBoard({
                   src={src(currentMaterial.id)}
                   alt={known ? `${currentMaterial.title} ${currentMaterial.pageNo}` : ""}
                   draggable={false}
+                  onError={() => pictureFailed(currentMaterial.id)}
                   onLoad={(e) => {
                     const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
                     const id = currentMaterial.id;
@@ -804,7 +818,7 @@ export function LiveBoard({
                   <span className="board-thumb-sheet" style={{ aspectRatio: String(meta ? meta.width / meta.height : BLANK) }}>
                     {meta ? (
                       // eslint-disable-next-line @next/next/no-img-element -- private picture, see above
-                      <img src={src(meta.id)} alt="" loading="lazy" draggable={false} />
+                      <img src={src(meta.id)} alt="" loading="lazy" draggable={false} onError={() => pictureFailed(meta.id)} />
                     ) : null}
                     <canvas ref={setThumb(n)} className="board-thumb-canvas" aria-hidden="true" />
                   </span>
