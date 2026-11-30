@@ -60,7 +60,7 @@ async function ReplayBody({ params }: { params: PageProps<"/[locale]/live/[sessi
         </p>
       </div>
       <section className="card board" aria-label={r.heading}>
-        <ReplayPlayer pieces={replay.pieces} strokes={replay.strokes} durationMs={replay.durationMs} hasAudio={replay.hasAudio} labels={r} />
+        <ReplayPlayer sessionId={replay.session.id} materialPages={replay.materialPages} pieces={replay.pieces} strokes={replay.strokes} durationMs={replay.durationMs} hasAudio={replay.hasAudio} labels={r} />
       </section>
     </div>
   );

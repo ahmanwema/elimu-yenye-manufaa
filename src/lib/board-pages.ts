@@ -25,3 +25,13 @@ export function boardPages(rows: readonly { tool: BoardTool; page: number }[]): 
 export function isInk(row: { tool: BoardTool }): boolean {
   return row.tool === "PEN" || row.tool === "ERASER";
 }
+
+/**
+ * What each board page shows (A163): the prepared page (book, notes) named by the FIRST page move
+ * to it, or null for a blank page. Pages never moved to (page 1, legacy CLEAR pages) are blank.
+ */
+export function pageBindings(rows: readonly { tool: BoardTool; page: number; materialPageId?: string | null }[]): Map<number, string | null> {
+  const out = new Map<number, string | null>();
+  for (const r of rows) if (r.tool === "PAGE" && !out.has(r.page)) out.set(r.page, r.materialPageId ?? null);
+  return out;
+}

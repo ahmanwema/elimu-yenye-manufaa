@@ -439,7 +439,7 @@ async function asActorQuiet<T>(fn: (db: PrismaClient, actor: Actor) => Promise<T
   }
 }
 
-export async function whiteboardStoreAction(input: unknown): Promise<ActionResult<{ seq: number; page: number }>> {
+export async function whiteboardStoreAction(input: unknown): Promise<ActionResult<{ seq: number; page: number; materialPageId: string | null }>> {
   return asActorQuiet((db, actor) => storeWhiteboardStroke(db, actor, input));
 }
 

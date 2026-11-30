@@ -20,6 +20,7 @@ export function StartLessonButton({
   today,
   buttonClass,
   label,
+  tenantId,
 }: {
   locale: Locale;
   dict: Dictionary;
@@ -31,6 +32,8 @@ export function StartLessonButton({
   buttonClass?: string;
   /** The button text; the class name by default. */
   label?: string;
+  /** For the link to the class's preparation (books, notes). */
+  tenantId?: string;
 }) {
   const l = dict.live;
   const h = l.hub;
@@ -41,6 +44,11 @@ export function StartLessonButton({
         <input type="hidden" name="classId" value={classId} />
         <input type="hidden" name="locale" value={locale} />
       </ActionForm>
+      {tenantId ? (
+        <p>
+          <a href={`/${locale}/markaz/${tenantId}/classes/${classId}/materials`}>{dict.materials.link}</a>
+        </p>
+      ) : null}
       <h3 className="start-lesson-or">{h.orPlan}</h3>
       {timezoneSet ? (
         <ActionForm action={createSessionAction} submitLabel={h.plan} pendingLabel={dict.common.loading} messages={dict.results} variant="secondary">

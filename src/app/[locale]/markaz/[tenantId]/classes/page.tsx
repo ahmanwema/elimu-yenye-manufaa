@@ -110,6 +110,7 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
                       locale={locale}
                       dict={dict}
                       classId={c.id}
+                      tenantId={tenantId}
                       className={c.name}
                       timezoneSet={settings.timezone !== null}
                       today={today}

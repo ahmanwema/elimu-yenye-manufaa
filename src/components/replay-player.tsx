@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isInk, pageAfter, type BoardTool } from "@/lib/board-pages";
+import { isInk, pageAfter, pageBindings, type BoardTool } from "@/lib/board-pages";
 
 /**
  * Lesson replay (media plan M6b, A160): the board redraws itself in time with the lesson audio,
@@ -10,7 +10,8 @@ import { isInk, pageAfter, type BoardTool } from "@/lib/board-pages";
  */
 
 type Tool = BoardTool;
-export type ReplayStroke = { seq: number; page: number; tool: Tool; color: string | null; width: number | null; points: [number, number][]; atMs: number; drawMs: number };
+export type ReplayStroke = { seq: number; page: number; tool: Tool; color: string | null; width: number | null; points: [number, number][]; atMs: number; drawMs: number; materialPageId: string | null };
+export type ReplayMaterialPage = { id: string; pageNo: number; width: number; height: number; title: string; pageCount: number };
 export type ReplayPiece = { seq: number; startMs: number; durationMs: number; url: string; mimeType: string };
 export type ReplayLabels = { play: string; pause: string; page: string; prevPage: string; nextPage: string; noAudio: string; empty: string };
 
@@ -28,8 +29,26 @@ function fmt(ms: number) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
-export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: { pieces: ReplayPiece[]; strokes: ReplayStroke[]; durationMs: number; hasAudio: boolean; labels: ReplayLabels }) {
+export function ReplayPlayer({
+  sessionId,
+  materialPages,
+  pieces,
+  strokes,
+  durationMs,
+  hasAudio,
+  labels,
+}: {
+  sessionId: string;
+  /** Pages of prepared books or notes the lesson showed (A163); drawn under the ink. */
+  materialPages: ReplayMaterialPage[];
+  pieces: ReplayPiece[];
+  strokes: ReplayStroke[];
+  durationMs: number;
+  hasAudio: boolean;
+  labels: ReplayLabels;
+}) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // One audio element per piece, created ahead of time so the next piece is already loaded when
   // the current one ends (a piece is a separate file; loading it on demand paused the replay).
@@ -80,6 +99,8 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
     const next = pageAfter(s);
     if (next !== pageChanges[pageChanges.length - 1][1]) pageChanges.push([s.tool === "CLEAR" ? s.atMs + 1 : s.atMs, next]);
   }
+  const bindings = pageBindings(strokes);
+  const materials = new Map(materialPages.map((m) => [m.id, m]));
   const changeAt = (ms: number) => pageChanges.filter(([at]) => at <= ms).length - 1;
 
   const draw = useCallback(
@@ -124,19 +145,17 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
   );
 
   useEffect(() => {
-    const wrap = wrapRef.current;
+    const sheet = sheetRef.current;
     const canvas = canvasRef.current;
-    if (!wrap || !canvas) return;
+    if (!sheet || !canvas) return;
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
-      const w = wrap.clientWidth;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(((w * 9) / 16) * dpr);
-      canvas.style.height = `${(w * 9) / 16}px`;
+      canvas.width = Math.max(1, Math.round(sheet.clientWidth * dpr));
+      canvas.height = Math.max(1, Math.round(sheet.clientHeight * dpr));
       draw(tRef.current);
     };
     const observer = new ResizeObserver(resize);
-    observer.observe(wrap);
+    observer.observe(sheet);
     resize();
     return () => observer.disconnect();
   }, [draw]);
@@ -223,11 +242,20 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
   if (strokes.length === 0 && !hasAudio) return <p className="empty-state">{labels.empty}</p>;
   const change = changeAt(t);
   const page = pageChanges[change][1];
+  const shownMaterial = bindings.get(page) ? (materials.get(bindings.get(page)!) ?? null) : null;
+  const aspect = shownMaterial ? shownMaterial.width / shownMaterial.height : 16 / 9;
 
   return (
     <div className="live-board replay">
-      <div ref={wrapRef} className="board-canvas-wrap">
-        <canvas ref={canvasRef} className="board-canvas" />
+      <div ref={wrapRef} className={shownMaterial ? "board-canvas-wrap board-scroll" : "board-canvas-wrap"}>
+        <div ref={sheetRef} className="board-sheet" style={{ aspectRatio: String(aspect) }}>
+          {shownMaterial ? (
+            // A private page picture, authorized on every load: the image optimizer must not fetch or cache it.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img className="board-sheet-picture" src={`/api/lesson-pages/${shownMaterial.id}?s=${sessionId}`} alt={`${shownMaterial.title} ${shownMaterial.pageNo}`} draggable={false} />
+          ) : null}
+          <canvas ref={canvasRef} className={shownMaterial ? "board-canvas can-scroll" : "board-canvas"} />
+        </div>
       </div>
       <div className="board-toolbar row">
         <button type="button" className="button button-primary button-sm" onClick={playing ? pause : play}>
@@ -239,7 +267,10 @@ export function ReplayPlayer({ pieces, strokes, durationMs, hasAudio, labels }: 
         <button type="button" className="button button-secondary button-sm" disabled={change <= 0} onClick={() => seek(pageChanges[change - 1]?.[0] ?? 0)}>
           {labels.prevPage}
         </button>
-        <span className="muted">{labels.page.replace("{page}", String(page))}</span>
+        <span className="muted">
+          {labels.page.replace("{page}", String(page))}
+          {shownMaterial ? ` · ${shownMaterial.title} ${shownMaterial.pageNo}/${shownMaterial.pageCount}` : ""}
+        </span>
         <button type="button" className="button button-secondary button-sm" disabled={change >= pageChanges.length - 1} onClick={() => seek(pageChanges[change + 1]?.[0] ?? durationMs)}>
           {labels.nextPage}
         </button>

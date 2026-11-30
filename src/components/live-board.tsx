@@ -2,16 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { boardPages, isInk, type BoardTool } from "@/lib/board-pages";
+import { boardPages, isInk, pageBindings, type BoardTool } from "@/lib/board-pages";
 import { serverNow, syncServerClock } from "@/lib/server-clock";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { boardMaterialPagesAction, sessionMaterialsAction } from "@/server/actions/lesson-materials";
 import { whiteboardStoreAction, whiteboardStrokesAction } from "@/server/actions/live-class";
 
 /**
  * The live teaching board (media plan M3; A118, A154).
  *
- * - Drawing: pointer events (mouse, finger, pen), coordinates normalised to 0..1 of a 16:9 board
- *   so every screen shows the same picture.
+ * - Drawing: pointer events (mouse, finger, pen), coordinates normalised to 0..1 of the page, so
+ *   every screen shows the same picture. A blank page is 16:9; a page of a prepared book or notes
+ *   (A163) has the shape of its picture, which lies UNDER the ink (the eraser only takes ink).
  * - Live: while a stroke is drawn its points go out in numbered chunks on the PRIVATE Realtime
  *   channel "wb:<session>" (Realtime Authorization: app.live_whiteboard_access). Chunks are drawn in
  *   chunk order, so out-of-order delivery (seen in the pilot) cannot scramble a line.
@@ -22,8 +24,10 @@ import { whiteboardStoreAction, whiteboardStrokesAction } from "@/server/actions
  * - Live strokes from anyone not in `writers` (e.g. a student whose permission was withdrawn)
  *   are ignored.
  * - Pages (owner request 2026-11-29): the big board on one side, a strip of every page beside it.
- *   A teacher opens a fresh page with "+" (the full one stays as it was) or taps an earlier page to
- *   bring it back; the whole class follows. A page move is a PAGE row in board order.
+ *   A teacher opens a fresh page with "+" or a page of a prepared book ("📖"), or taps an earlier
+ *   page to bring it back; the whole class follows. A page move is a PAGE row in board order.
+ * - A tall book page scrolls. The teacher's position goes out on the channel ("view"); a phone
+ *   follows it until the student scrolls on their own, then offers "back to the teacher".
  */
 
 type Pt = [number, number];
@@ -39,16 +43,47 @@ type Stroke = {
   chunks: Map<number, Pt[]>;
   seq?: number;
   arrival: number;
+  /** PAGE only: the prepared page the board page shows. */
+  materialPageId?: string | null;
 };
-type StoredStroke = { seq: number; page: number; strokeId: string; authorProfileId: string; tool: Tool; color: string | null; width: number | null; points: Pt[] };
+type StoredStroke = { seq: number; page: number; strokeId: string; authorProfileId: string; tool: Tool; color: string | null; width: number | null; points: Pt[]; materialPageId: string | null };
 type Msg =
-  | { k: "pt"; id: string; a: string; t: Tool; c: string | null; w: number | null; i: number; p: Pt[]; g?: number }
-  | { k: "stored"; id: string; seq: number; g?: number };
+  | { k: "pt"; id: string; a: string; t: Tool; c: string | null; w: number | null; i: number; p: Pt[]; g?: number; m?: string | null }
+  | { k: "stored"; id: string; seq: number; g?: number }
+  | { k: "view"; a: string; g: number; c: number };
 
-export type BoardLabels = { pen: string; eraser: string; newPage: string; pages: string; page: string; offline: string; fullscreen: string };
+export type MaterialPage = { id: string; pageNo: number; width: number; height: number; materialId: string; title: string; pageCount: number };
+type SessionMaterial = { id: string; title: string; pageCount: number; resumePage: number; pages: { id: string; pageNo: number; width: number; height: number }[] };
+
+export type BoardLabels = {
+  pen: string;
+  eraser: string;
+  newPage: string;
+  pages: string;
+  page: string;
+  offline: string;
+  fullscreen: string;
+  highlighter: string;
+  move: string;
+  zoom: string;
+  book: string;
+  bookPage: string;
+  prevBookPage: string;
+  nextBookPage: string;
+  followTeacher: string;
+  pickerTitle: string;
+  resume: string;
+  pageNumber: string;
+  open: string;
+  noMaterials: string;
+  loadingLibrary: string;
+  close: string;
+};
 
 const COLORS = ["#13203a", "#1d4ed8", "#b91c1c", "#047857"];
+const HIGHLIGHT = "#facc1566";
 const WIDTH = 0.004;
+const HIGHLIGHT_WIDTH = 0.022;
 const ERASER_WIDTH = 0.03;
 const CHUNK_MS = 60;
 const MIN_STEP = 0.0015;
@@ -58,6 +93,10 @@ const POLL_MS = 3_000;
 const THUMB_MS = 400; // the strip follows a line being drawn a few times a second, not every frame
 const THUMB_W = 160;
 const THUMB_H = 90;
+const BLANK = 16 / 9;
+const VIEW_MS = 200;
+const VIEW_REPEAT_MS = 5_000;
+const ZOOMS = [1, 1.5, 2];
 
 /** Board order: stored strokes by seq, then strokes still in flight by arrival. */
 function ordered(strokes: Iterable<Stroke>) {
@@ -101,20 +140,34 @@ export function LiveBoard({
   canWrite,
   canTurnPages,
   writers,
+  teachers,
+  initialMaterialPages,
+  initialLibrary,
+  prepareHref,
   labels,
 }: {
   sessionId: string;
   connectionId: string | null;
   myProfileId: string;
   canWrite: boolean;
-  /** Teaching roles: "+" and tapping a page move the whole class. */
+  /** Teaching roles: "+", "📖" and tapping a page move the whole class. */
   canTurnPages: boolean;
   writers: string[];
+  /** Profiles whose position on a long page the class follows (the teaching roles). */
+  teachers: string[];
+  /** Prepared pages this lesson's board already shows (A163), loaded with the page. */
+  initialMaterialPages: MaterialPage[];
+  /** Teaching roles: the class's ready books and notes, loaded with the page; else null. */
+  initialLibrary: SessionMaterial[] | null;
+  /** Where the class's books and notes are prepared (teaching roles), or null. */
+  prepareHref: string | null;
   labels: BoardLabels;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pickerRef = useRef<HTMLDialogElement>(null);
   const thumbs = useRef(new Map<number, HTMLCanvasElement>());
   const thumbAt = useRef(0);
   const thumbsAll = useRef(true);
@@ -123,33 +176,102 @@ export function LiveBoard({
   const lastSeq = useRef(0);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const writersRef = useRef(new Set(writers));
+  const teachersRef = useRef(new Set(teachers));
   const drawing = useRef<{ id: string; points: Pt[]; sent: number; chunk: number; timer: ReturnType<typeof setInterval> | null; began: number } | null>(null);
   const frame = useRef<number | null>(null);
-  const [tool, setTool] = useState<"PEN" | "ERASER">("PEN");
+  const [tool, setTool] = useState<"PEN" | "HIGHLIGHT" | "ERASER" | "MOVE">("PEN");
   const [color, setColor] = useState(COLORS[0]);
   const [online, setOnline] = useState(true);
   const [rtStatus, setRtStatus] = useState("connecting");
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
+  // Board page → prepared page it shows ("" = blank), as a string so React only re-renders on change.
+  const [bindKey, setBindKey] = useState("");
+  const [materials, setMaterials] = useState<Map<string, MaterialPage>>(() => {
+    const all = [...initialMaterialPages, ...(initialLibrary ?? []).flatMap((m) => m.pages.map((p) => ({ ...p, materialId: m.id, title: m.title, pageCount: m.pageCount })))];
+    return new Map(all.map((p) => [p.id, p]));
+  });
+  // Size of a page picture whose details have not arrived yet (it is shown from its id at once).
+  const [natural, setNatural] = useState<Map<string, { width: number; height: number }>>(new Map());
+  const materialsRef = useRef(materials);
+  const [library, setLibrary] = useState<SessionMaterial[] | null>(initialLibrary);
+  const [zoom, setZoom] = useState(1);
+  const [following, setFollowing] = useState(true);
+  const followingRef = useRef(true);
+  const teacherView = useRef<{ g: number; c: number } | null>(null);
+  const [hasTeacherView, setHasTeacherView] = useState(false);
+  const programmatic = useRef(0);
   const pageRef = useRef({ current: 1, count: 1 });
+  const bindingsRef = useRef(new Map<number, string | null>());
   const toolRef = useRef({ tool, color });
   const renderRef = useRef<() => void>(() => {});
+  const fetchingMaterials = useRef(false);
 
   useEffect(() => {
     writersRef.current = new Set(writers);
   }, [writers]);
   useEffect(() => {
+    teachersRef.current = new Set(teachers);
+  }, [teachers]);
+  useEffect(() => {
     toolRef.current = { tool, color };
   }, [tool, color]);
+  useEffect(() => {
+    materialsRef.current = materials;
+  }, [materials]);
+  useEffect(() => {
+    followingRef.current = following;
+  }, [following]);
+
+  // --- Prepared pages ------------------------------------------------------------------------
+  const addMaterials = useCallback((list: MaterialPage[]) => {
+    setMaterials((prev) => {
+      const next = new Map(prev);
+      for (const p of list) next.set(p.id, p);
+      return next;
+    });
+  }, []);
+
+  const loadBoardMaterials = useCallback(async () => {
+    if (fetchingMaterials.current) return;
+    fetchingMaterials.current = true;
+    try {
+      const r = await boardMaterialPagesAction(sessionId);
+      if (r.status === "ok" && r.data) addMaterials(r.data as MaterialPage[]);
+    } finally {
+      fetchingMaterials.current = false;
+    }
+  }, [addMaterials, sessionId]);
+
+  const applyLibrary = useCallback(
+    (r: Awaited<ReturnType<typeof sessionMaterialsAction>>) => {
+      if (r.status !== "ok" || !r.data) return null;
+      const list = r.data as SessionMaterial[];
+      setLibrary(list);
+      addMaterials(list.flatMap((m) => m.pages.map((p) => ({ ...p, materialId: m.id, title: m.title, pageCount: m.pageCount }))));
+      return list;
+    },
+    [addMaterials],
+  );
+  const loadLibrary = useCallback(async () => applyLibrary(await sessionMaterialsAction(sessionId)), [applyLibrary, sessionId]);
 
   // --- Rendering -----------------------------------------------------------------------------
   const render = useCallback(() => {
     frame.current = null;
     const all = ordered(strokes.current.values());
     const { current, count } = boardPages(all);
+    if (current !== pageRef.current.current) {
+      // A new page starts at its top, following the teacher again.
+      followingRef.current = true;
+      setFollowing(true);
+    }
     pageRef.current = { current, count };
     setPage(current);
     setPageCount(count);
+    const bindings = pageBindings(all);
+    bindingsRef.current = bindings;
+    setBindKey([...bindings].map(([n, m]) => `${n}:${m ?? ""}`).join(","));
+    if ([...bindings.values()].some((m) => m && !materialsRef.current.has(m))) void loadBoardMaterials();
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (canvas && ctx) drawInk(ctx, canvas.width, canvas.height, all.filter((s) => isInk(s) && s.page === current));
@@ -163,12 +285,22 @@ export function LiveBoard({
     }
     thumbAt.current = now;
     thumbsAll.current = false;
+    const dpr = window.devicePixelRatio || 1;
     for (const [n, thumb] of thumbs.current) {
       if (!every && n !== current) continue;
+      const mp = bindings.get(n);
+      const meta = mp ? materialsRef.current.get(mp) : undefined;
+      const aspect = meta ? meta.width / meta.height : BLANK;
+      const w = Math.round(Math.min(THUMB_W, THUMB_H * aspect) * dpr);
+      const h = Math.round(Math.min(THUMB_H, THUMB_W / aspect) * dpr);
+      if (thumb.width !== w || thumb.height !== h) {
+        thumb.width = w;
+        thumb.height = h;
+      }
       const tctx = thumb.getContext("2d");
       if (tctx) drawInk(tctx, thumb.width, thumb.height, all.filter((s) => isInk(s) && s.page === n));
     }
-  }, []);
+  }, [loadBoardMaterials]);
   useEffect(() => {
     renderRef.current = render;
   }, [render]);
@@ -180,6 +312,21 @@ export function LiveBoard({
     },
     [render],
   );
+
+  // A prepared page's size became known: thumbnails take its shape.
+  useEffect(() => {
+    schedule(true);
+  }, [materials, schedule]);
+
+  // --- Following the teacher on a long page --------------------------------------------------
+  const applyView = useCallback(() => {
+    const wrap = wrapRef.current;
+    const v = teacherView.current;
+    if (!wrap || !v || v.g !== pageRef.current.current || !followingRef.current) return;
+    const top = v.c * wrap.scrollHeight - wrap.clientHeight / 2;
+    programmatic.current = performance.now();
+    wrap.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }, []);
 
   // --- Merging stored and live strokes --------------------------------------------------------
   const mergeStored = useCallback(
@@ -196,6 +343,7 @@ export function LiveBoard({
           chunks: new Map([[0, r.points]]),
           seq: r.seq,
           arrival: existing?.arrival ?? arrivals.current++,
+          materialPageId: r.materialPageId,
         });
         if (r.seq > lastSeq.current) lastSeq.current = r.seq;
       }
@@ -214,11 +362,26 @@ export function LiveBoard({
 
   const onMessage = useCallback(
     (msg: Msg) => {
-      if (msg.k === "pt") {
+      if (msg.k === "view") {
+        if (!teachersRef.current.has(msg.a)) return;
+        teacherView.current = { g: msg.g, c: Math.min(1, Math.max(0, msg.c)) };
+        setHasTeacherView(true);
+        applyView();
+      } else if (msg.k === "pt") {
         if (!writersRef.current.has(msg.a)) return; // no longer allowed to write: ignore
         let s = strokes.current.get(msg.id);
         if (!s) {
-          s = { strokeId: msg.id, author: msg.a, tool: msg.t, page: msg.g ?? pageRef.current.current, color: msg.c, width: msg.w, chunks: new Map(), arrival: arrivals.current++ };
+          s = {
+            strokeId: msg.id,
+            author: msg.a,
+            tool: msg.t,
+            page: msg.g ?? pageRef.current.current,
+            color: msg.c,
+            width: msg.w,
+            chunks: new Map(),
+            arrival: arrivals.current++,
+            materialPageId: msg.m ?? null,
+          };
           strokes.current.set(msg.id, s);
         }
         if (s.seq === undefined) s.chunks.set(msg.i, msg.p);
@@ -235,7 +398,7 @@ export function LiveBoard({
         }
       }
     },
-    [catchUp, schedule],
+    [applyView, catchUp, schedule],
   );
 
   // A writer measures the server clock up front, so its first stroke already has a good time.
@@ -282,21 +445,19 @@ export function LiveBoard({
     };
   }, [catchUp, onMessage, sessionId]);
 
-  // --- Size -----------------------------------------------------------------------------------
+  // --- Size: the canvas covers the page sheet, whatever its shape and zoom ------------------------
   useEffect(() => {
-    const wrap = wrapRef.current;
+    const sheet = sheetRef.current;
     const canvas = canvasRef.current;
-    if (!wrap || !canvas) return;
+    if (!sheet || !canvas) return;
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
-      const w = wrap.clientWidth;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(((w * 9) / 16) * dpr);
-      canvas.style.height = `${(w * 9) / 16}px`;
+      canvas.width = Math.max(1, Math.round(sheet.clientWidth * dpr));
+      canvas.height = Math.max(1, Math.round(sheet.clientHeight * dpr));
       schedule();
     };
     const observer = new ResizeObserver(resize);
-    observer.observe(wrap);
+    observer.observe(sheet);
     resize();
     return () => observer.disconnect();
   }, [schedule]);
@@ -321,12 +482,13 @@ export function LiveBoard({
       if (!connectionId) return;
       const result = await whiteboardStoreAction(
         s.tool === "PAGE"
-          ? { connectionId, strokeId: s.strokeId, tool: "PAGE", page: s.page, points: [] }
+          ? { connectionId, strokeId: s.strokeId, tool: "PAGE", page: s.page, points: [], materialPageId: s.materialPageId ?? undefined }
           : { connectionId, strokeId: s.strokeId, tool: s.tool, color: s.color ?? undefined, width: s.width ?? undefined, points, drawnMs: Math.min(120_000, Math.max(0, Math.round(drawnMs))), finishedAt },
       );
       if (result.status === "ok" && result.data) {
         s.seq = result.data.seq;
         s.page = result.data.page; // the server decides the page
+        if (s.tool === "PAGE") s.materialPageId = result.data.materialPageId;
         if (result.data.seq > lastSeq.current + 1) void catchUp();
         lastSeq.current = Math.max(lastSeq.current, result.data.seq);
         send({ k: "stored", id: s.strokeId, seq: result.data.seq, g: result.data.page });
@@ -358,13 +520,14 @@ export function LiveBoard({
   const begin = (start: Pt) => {
     const id = crypto.randomUUID();
     const { tool: t, color: c } = toolRef.current;
+    const ink: "PEN" | "ERASER" = t === "ERASER" ? "ERASER" : "PEN";
     const s: Stroke = {
       strokeId: id,
       author: myProfileId,
-      tool: t,
+      tool: ink,
       page: pageRef.current.current,
-      color: t === "PEN" ? c : null,
-      width: t === "PEN" ? WIDTH : ERASER_WIDTH,
+      color: t === "ERASER" ? null : t === "HIGHLIGHT" ? HIGHLIGHT : c,
+      width: t === "ERASER" ? ERASER_WIDTH : t === "HIGHLIGHT" ? HIGHLIGHT_WIDTH : WIDTH,
       chunks: new Map(),
       arrival: arrivals.current++,
     };
@@ -375,7 +538,7 @@ export function LiveBoard({
   };
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canWrite || e.button > 0) return;
+    if (!drawingTool || e.button > 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     begin(point(e));
   };
@@ -395,15 +558,73 @@ export function LiveBoard({
   };
   const onUp = () => finish();
 
-  // Move the whole class to page n: an earlier one, or count + 1 for a fresh page ("+").
-  const goToPage = (n: number) => {
+  // Move the whole class to page n: an earlier one, or count + 1 for a fresh page ("+"), which may
+  // show a prepared page.
+  const goToPage = (n: number, materialPageId: string | null = null) => {
     if (!canTurnPages || drawing.current || n === pageRef.current.current) return;
     const id = crypto.randomUUID();
-    const s: Stroke = { strokeId: id, author: myProfileId, tool: "PAGE", page: n, color: null, width: null, chunks: new Map(), arrival: arrivals.current++ };
+    const s: Stroke = { strokeId: id, author: myProfileId, tool: "PAGE", page: n, color: null, width: null, chunks: new Map(), arrival: arrivals.current++, materialPageId };
     strokes.current.set(id, s);
-    send({ k: "pt", id, a: myProfileId, t: "PAGE", c: null, w: null, i: 0, p: [], g: n });
+    send({ k: "pt", id, a: myProfileId, t: "PAGE", c: null, w: null, i: 0, p: [], g: n, m: materialPageId });
     schedule(true);
     void store(s, []);
+  };
+
+  /** Shows a prepared page: the board page that already shows it, or a new one. */
+  const openMaterialPage = (materialPageId: string) => {
+    for (const [n, m] of bindingsRef.current) if (m === materialPageId) return goToPage(n);
+    goToPage(pageRef.current.count + 1, materialPageId);
+  };
+
+  const findMaterialPage = async (materialId: string, pageNo: number) => {
+    const list = library ?? (await loadLibrary());
+    return list?.find((m) => m.id === materialId)?.pages.find((p) => p.pageNo === pageNo)?.id ?? null;
+  };
+
+  // A new page starts at its top, following the teacher again.
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (wrap) {
+      programmatic.current = performance.now();
+      wrap.scrollTo({ top: 0 });
+    }
+    requestAnimationFrame(applyView);
+  }, [page, applyView]);
+
+  // The teacher tells the class where on a long page they are (and repeats it for late joiners).
+  const lastView = useRef(0);
+  const sendView = useCallback(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || !canTurnPages) return;
+    if (wrap.scrollHeight <= wrap.clientHeight + 2) return;
+    lastView.current = performance.now();
+    send({ k: "view", a: myProfileId, g: pageRef.current.current, c: (wrap.scrollTop + wrap.clientHeight / 2) / wrap.scrollHeight });
+  }, [canTurnPages, myProfileId, send]);
+  useEffect(() => {
+    if (!canTurnPages) return;
+    const t = setInterval(() => {
+      if (performance.now() - lastView.current > VIEW_REPEAT_MS) sendView();
+    }, VIEW_REPEAT_MS);
+    return () => clearInterval(t);
+  }, [canTurnPages, sendView]);
+  const viewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onScroll = () => {
+    if (canTurnPages) {
+      if (!viewTimer.current) {
+        viewTimer.current = setTimeout(() => {
+          viewTimer.current = null;
+          sendView();
+        }, VIEW_MS);
+      }
+    }
+  };
+  // Scrolling by hand (not our own following) stops following until "back to the teacher".
+  const userScroll = () => {
+    if (canTurnPages || performance.now() - programmatic.current < 50) return;
+    if (followingRef.current) {
+      followingRef.current = false;
+      setFollowing(false);
+    }
   };
 
   // A new thumbnail needs its first picture; keep the page being shown in view in the strip.
@@ -411,7 +632,7 @@ export function LiveBoard({
     schedule(true);
   }, [pageCount, schedule]);
   useEffect(() => {
-    thumbs.current.get(page)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    thumbs.current.get(page)?.closest("li")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [page]);
 
   const fullscreen = () => {
@@ -421,19 +642,50 @@ export function LiveBoard({
     else void el.requestFullscreen?.();
   };
 
+  const openPicker = () => {
+    void loadLibrary();
+    pickerRef.current?.showModal();
+  };
+
   const setThumb = (n: number) => (el: HTMLCanvasElement | null) => {
-    if (!el) {
-      thumbs.current.delete(n);
-      return;
-    }
-    const dpr = window.devicePixelRatio || 1;
-    if (el.width !== Math.round(THUMB_W * dpr)) {
-      el.width = Math.round(THUMB_W * dpr);
-      el.height = Math.round(THUMB_H * dpr);
-    }
-    thumbs.current.set(n, el);
+    if (!el) thumbs.current.delete(n);
+    else thumbs.current.set(n, el);
   };
   const pageNumbers = Array.from({ length: pageCount }, (_, i) => i + 1);
+  const bindings = new Map(
+    bindKey
+      .split(",")
+      .filter(Boolean)
+      .map((x) => {
+        const [n, m] = x.split(":");
+        return [Number(n), m || null] as const;
+      }),
+  );
+  const boundId = bindings.get(page) ?? null;
+  // A page opened after this board loaded is shown from its id straight away; its title and number
+  // follow when its details arrive (until then, the picture's own size gives the shape).
+  const currentMaterial: MaterialPage | null = boundId
+    ? (materials.get(boundId) ?? { id: boundId, pageNo: 0, pageCount: 0, materialId: "", title: "", width: natural.get(boundId)?.width ?? 1400, height: natural.get(boundId)?.height ?? 1980 })
+    : null;
+  const known = Boolean(currentMaterial?.pageCount);
+  const aspect = currentMaterial ? currentMaterial.width / currentMaterial.height : BLANK;
+  // The hand tool scrolls a long page; on a blank page it is the pen again.
+  const drawingTool = canWrite && !(tool === "MOVE" && currentMaterial);
+  const src = (id: string) => `/api/lesson-pages/${id}?s=${sessionId}`;
+
+  // Teacher: the next page of the book loads before it is asked for.
+  useEffect(() => {
+    if (!canTurnPages || !currentMaterial || !library) return;
+    const next = library.find((m) => m.id === currentMaterial.materialId)?.pages.find((p) => p.pageNo === currentMaterial.pageNo + 1);
+    if (next) new Image().src = src(next.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canTurnPages, currentMaterial, library]);
+
+  const bookStep = async (delta: number) => {
+    if (!currentMaterial) return;
+    const id = await findMaterialPage(currentMaterial.materialId, currentMaterial.pageNo + delta);
+    if (id) openMaterialPage(id);
+  };
 
   return (
     <div ref={rootRef} className="live-board" data-realtime={rtStatus} data-page={page}>
@@ -447,43 +699,116 @@ export function LiveBoard({
                 className="board-swatch"
                 style={{ background: c }}
                 aria-label={labels.pen}
-                aria-pressed={tool === "PEN" && color === c}
+                aria-pressed={(tool === "PEN" || (tool === "MOVE" && !currentMaterial)) && color === c}
                 onClick={() => {
                   setTool("PEN");
                   setColor(c);
                 }}
               />
             ))}
+            <button type="button" className="board-swatch board-highlighter" aria-label={labels.highlighter} title={labels.highlighter} aria-pressed={tool === "HIGHLIGHT"} onClick={() => setTool("HIGHLIGHT")} />
             <button type="button" className="button button-secondary button-sm" aria-pressed={tool === "ERASER"} onClick={() => setTool("ERASER")}>
               {labels.eraser}
             </button>
+            {currentMaterial ? (
+              <button type="button" className="button button-secondary button-sm" aria-pressed={tool === "MOVE"} onClick={() => setTool("MOVE")}>
+                {labels.move}
+              </button>
+            ) : null}
           </>
+        ) : null}
+        {currentMaterial && known && canTurnPages ? (
+          <span className="board-book-nav row">
+            <button type="button" className="button button-secondary button-sm" aria-label={labels.prevBookPage} disabled={currentMaterial.pageNo <= 1} onClick={() => void bookStep(-1)}>
+              ‹
+            </button>
+            <span className="muted">{labels.bookPage.replace("{page}", String(currentMaterial.pageNo)).replace("{total}", String(currentMaterial.pageCount))}</span>
+            <button type="button" className="button button-secondary button-sm" aria-label={labels.nextBookPage} disabled={currentMaterial.pageNo >= currentMaterial.pageCount} onClick={() => void bookStep(1)}>
+              ›
+            </button>
+          </span>
+        ) : currentMaterial && known ? (
+          <span className="muted">
+            {currentMaterial.title} · {labels.bookPage.replace("{page}", String(currentMaterial.pageNo)).replace("{total}", String(currentMaterial.pageCount))}
+          </span>
         ) : null}
         <span className="muted board-page">{labels.page.replace("{page}", String(page))}</span>
         {!online ? <span className="chip chip-warning">{labels.offline}</span> : null}
+        {currentMaterial ? (
+          <button type="button" className="button button-secondary button-sm" aria-label={labels.zoom} onClick={() => setZoom((z) => ZOOMS[(ZOOMS.indexOf(z) + 1) % ZOOMS.length])}>
+            🔍 {Math.round(zoom * 100)}%
+          </button>
+        ) : null}
         <button type="button" className="button button-secondary button-sm" onClick={fullscreen}>
           {labels.fullscreen}
         </button>
       </div>
       <div className="board-layout">
-        <div ref={wrapRef} className="board-canvas-wrap">
-          <canvas
-            ref={canvasRef}
-            className={canWrite ? "board-canvas can-write" : "board-canvas"}
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
-          />
+        <div className="board-main">
+          <div
+            ref={wrapRef}
+            className={currentMaterial ? "board-canvas-wrap board-scroll" : "board-canvas-wrap"}
+            onScroll={onScroll}
+            onWheel={userScroll}
+            onTouchMove={userScroll}
+            onKeyDown={userScroll}
+          >
+            <div ref={sheetRef} className="board-sheet" style={{ aspectRatio: String(aspect), inlineSize: currentMaterial ? `${zoom * 100}%` : "100%" }}>
+              {currentMaterial ? (
+                // A private page picture, authorized on every load: the image optimizer must not fetch or cache it.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  className="board-sheet-picture"
+                  src={src(currentMaterial.id)}
+                  alt={known ? `${currentMaterial.title} ${currentMaterial.pageNo}` : ""}
+                  draggable={false}
+                  onLoad={(e) => {
+                    const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
+                    const id = currentMaterial.id;
+                    if (!known && width && height) setNatural((prev) => (prev.get(id)?.width === width ? prev : new Map(prev).set(id, { width, height })));
+                  }}
+                />
+              ) : null}
+              <canvas
+                ref={canvasRef}
+                className={drawingTool ? "board-canvas can-write" : currentMaterial ? "board-canvas can-scroll" : "board-canvas"}
+                onPointerDown={onDown}
+                onPointerMove={onMove}
+                onPointerUp={onUp}
+                onPointerCancel={onUp}
+              />
+            </div>
+          </div>
+          {currentMaterial && !canTurnPages && !following && hasTeacherView ? (
+            <button
+              type="button"
+              className="button button-primary button-sm board-follow"
+              onClick={() => {
+                followingRef.current = true;
+                setFollowing(true);
+                applyView();
+              }}
+            >
+              {labels.followTeacher}
+            </button>
+          ) : null}
         </div>
         <nav className="board-pages" aria-label={labels.pages}>
           <ol>
             {pageNumbers.map((n) => {
               const name = labels.page.replace("{page}", String(n));
+              const mp = bindings.get(n);
+              const meta = mp ? materials.get(mp) : undefined;
               const inner = (
                 <>
-                  <canvas ref={setThumb(n)} className="board-thumb-canvas" aria-hidden="true" />
-                  <span className="board-thumb-number">{n}</span>
+                  <span className="board-thumb-sheet" style={{ aspectRatio: String(meta ? meta.width / meta.height : BLANK) }}>
+                    {meta ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- private picture, see above
+                      <img src={src(meta.id)} alt="" loading="lazy" draggable={false} />
+                    ) : null}
+                    <canvas ref={setThumb(n)} className="board-thumb-canvas" aria-hidden="true" />
+                  </span>
+                  <span className="board-thumb-number">{meta ? `${n} · ${meta.pageNo}` : n}</span>
                 </>
               );
               return (
@@ -502,12 +827,84 @@ export function LiveBoard({
             })}
           </ol>
           {canTurnPages ? (
-            <button type="button" className="button button-primary board-new-page" onClick={() => goToPage(pageCount + 1)}>
-              {labels.newPage}
-            </button>
+            <>
+              <button type="button" className="button button-primary board-new-page" onClick={() => goToPage(pageCount + 1)}>
+                {labels.newPage}
+              </button>
+              <button type="button" className="button button-secondary board-new-page" onClick={openPicker}>
+                {labels.book}
+              </button>
+            </>
           ) : null}
         </nav>
       </div>
+      {canTurnPages ? (
+        <dialog
+          ref={pickerRef}
+          className="start-lesson-dialog board-picker"
+          aria-label={labels.pickerTitle}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.close();
+          }}
+        >
+          <div className="start-lesson-panel stack">
+            <div className="start-lesson-head">
+              <h2>{labels.pickerTitle}</h2>
+              <button type="button" className="button button-secondary button-sm" aria-label={labels.close} onClick={() => pickerRef.current?.close()}>
+                ✕
+              </button>
+            </div>
+            {library === null ? (
+              <p className="muted" role="status">
+                {labels.loadingLibrary}
+              </p>
+            ) : library.length === 0 ? (
+              <p className="muted">
+                {labels.noMaterials} {prepareHref ? <a href={prepareHref}>→</a> : null}
+              </p>
+            ) : (
+              <ul className="list-reset stack">
+                {library.map((m) => (
+                  <li key={m.id} className="card board-picker-item">
+                    <strong>{m.title}</strong>
+                    <button
+                      type="button"
+                      className="button button-primary"
+                      onClick={() => {
+                        const p = m.pages.find((x) => x.pageNo === m.resumePage) ?? m.pages[0];
+                        if (p) openMaterialPage(p.id);
+                        pickerRef.current?.close();
+                      }}
+                    >
+                      {labels.resume.replace("{page}", String(m.resumePage))}
+                    </button>
+                    <form
+                      className="row"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const n = Number(new FormData(e.currentTarget).get("n"));
+                        const p = m.pages.find((x) => x.pageNo === n);
+                        if (p) {
+                          openMaterialPage(p.id);
+                          pickerRef.current?.close();
+                        }
+                      }}
+                    >
+                      <label className="row">
+                        <span>{labels.pageNumber}</span>
+                        <input name="n" type="number" min={1} max={m.pageCount} defaultValue={m.resumePage} inputMode="numeric" className="board-picker-number" />
+                      </label>
+                      <button type="submit" className="button button-secondary button-sm">
+                        {labels.open}
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </dialog>
+      ) : null}
     </div>
   );
 }

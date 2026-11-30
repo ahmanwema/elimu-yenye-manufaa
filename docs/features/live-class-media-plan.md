@@ -235,3 +235,22 @@ message quotas. Recording egress is not part of this phase.
   nor the stroke store marks the real moment. Browsers measure the server clock through `/api/time` and report the
   piece's real start (`MediaRecorder.onstart`) and the stroke's finishing time; the server accepts them within a short
   window.
+
+## 12. Lesson preparation: books and notes on the board (2026-11-29, A163)
+
+- **Preparation page** (`/[locale]/markaz/[tenantId]/classes/[classId]/materials`): the class's teachers and its Markaz
+  Admin upload one PDF (up to 30 MB, 300 pages) or several pictures of notes. The teacher's browser turns every page
+  into one picture (pdf.js; 1400 px wide, WebP or JPEG, at most 3 MiB) and uploads it through a signed link to the
+  PRIVATE `lesson-materials` bucket. The PDF never leaves the device. The server checks each stored picture before it
+  counts; the material is usable once every page arrived.
+- **On the board:** "📖 Book / notes" opens a prepared page as a new board page (a `PAGE` row with
+  `material_page_id`); ‹ › step through the book; going back to a board page repeats what it shows. The picture lies
+  under the ink, so the eraser only takes ink; a yellow see-through highlighter (`#RRGGBBAA`) was added.
+- **Phones:** a book page fills the width and scrolls; zoom 100/150/200 %, pinch-zoom for students. The teacher's place
+  on the page goes out on the channel (`view`) and phones follow it until the student scrolls by hand ("↓ Back to the
+  teacher").
+- **Privacy:** a student sees a page only after it was shown in a lesson they may see (live: a participant not removed;
+  ended: a replay reader). The picture address `/api/lesson-pages/<page>?s=<session>` re-authorizes on every load and
+  redirects to a five-minute signed link. Students never get the file.
+- **Where we stopped:** read from the board rows: the last page shown, and per lesson the pages it went through. The
+  "📖" window opens each material at that page ("▶ Continue at page N").

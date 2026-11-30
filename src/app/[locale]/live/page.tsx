@@ -84,6 +84,7 @@ async function LiveHubBody() {
                 locale={locale}
                 dict={dict}
                 classId={c.classId}
+                tenantId={c.tenantId}
                 className={c.className}
                 sublabel={several ? c.tenantName : c.subject}
                 timezoneSet={c.timezone !== null}

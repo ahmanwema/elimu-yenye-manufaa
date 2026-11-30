@@ -152,6 +152,15 @@ describe("server action surface", () => {
     // Join links (2026-11-22). startJoinAction and finishJoinAction are reachable with NO
     // account at all, so each validates the token server-side before creating anything.
     "join-links.ts": ["createJoinLinkAction", "revokeJoinLinkAction", "registerWithJoinLinkAction", "joinAsSignedInAction"],
+    // Lesson preparation (A163): every service authorizes the actor itself.
+    "lesson-materials.ts": [
+      "createLessonMaterialAction",
+      "reserveMaterialPagesAction",
+      "finishMaterialPagesAction",
+      "archiveLessonMaterialAction",
+      "sessionMaterialsAction",
+      "boardMaterialPagesAction",
+    ],
   };
 
   it.each(readdirSync(dir).filter((f) => readFileSync(join(dir, f), "utf8").startsWith('"use server"')))(

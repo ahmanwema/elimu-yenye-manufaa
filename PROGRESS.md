@@ -901,3 +901,38 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
 - Tests: `tests/services/live-hub.test.ts` (2), navigation tests updated (Live after Home; phone bar keeps it).
   Checked locally in headless Chrome as the teacher (desktop and 360 px): nav Mwanzo / Live / Markaz / Madarasa /
   Akaunti, both classes as buttons, the window opens with focus on "▶ Anza sasa".
+
+## 2026-11-29 — Lesson preparation: books and notes on the board (A163)
+
+- Owner: a teacher prepares the lesson before class — uploads a book (PDF) or notes; in the live class each page is
+  its own slide, readable and scrollable on a phone, with the pen to mark it; and the class remembers where the teacher
+  stopped. Answers: per class (1-a); PDF or pictures first; students see only pages used in class and the replay, no
+  download; one PDF up to 30 MB and 300 pages. `pdfjs-dist` approved.
+- Migration 30 `20261129000200_lesson_materials` (ADDITIVE + the colour CHECK now also accepts #RRGGBBAA):
+  `lesson_materials`, `lesson_material_pages` (server-only, RLS on, grants revoked), `live_whiteboard_strokes.material_page_id`
+  with a composite FK that keeps it inside the class.
+- `src/server/services/lesson-materials.ts` (create, reserve/finish pages with server-side size check, archive, list
+  with where-we-stopped, the lesson's library, picture authorization), `/api/lesson-pages/[pageId]` (re-authorizes,
+  redirects to a 5-minute signed link), `src/server/actions/lesson-materials.ts`; the whiteboard service accepts a
+  prepared page on a new board page and repeats it on later moves.
+- UI: the preparation page (upload with progress, list, "stopped at page N", lesson history, remove), "📚 Preparation"
+  links (class page, start-a-lesson window), the board (picture under the ink, highlighter, hand tool, zoom, follow the
+  teacher, "📖 Book / notes" picker with "continue at page N", ‹ › through the book), the replay shows the pages.
+- Tests: `tests/services/lesson-materials.test.ts` (5), `tests/unit/board-pages.test.ts` (1), whiteboard tests updated. 954/954 in 55 files, lint, typecheck, build green.
+- DEV (owner-approved 2026-11-30): `prisma migrate deploy` applied exactly `20261129000200_lesson_materials`;
+  `compare-schema.mjs` → "No differences" (39 tables / 450 columns / 220 constraints / 127 indexes / 36 enums /
+  14 policies / 14 functions / 8 triggers / 78 grants); private bucket `lesson-materials` created (3 MiB; image/webp,
+  image/jpeg, image/png).
+- End to end on the local production build against DEV (headless Chrome; teacher on desktop, student at 390 px with
+  touch): a 3-page Arabic PDF with tashkil uploaded in ~16 s (WebP 1400×1981, 21–32 KB a page); "Start now"; 📖 lists
+  it with "continue at page 1"; page 1 then › page 2 shown and written on; stored PAGE rows carry the book pages; the
+  student's phone shows page 2 and the ink, full width, no sideways overflow; at 🔍 200% the page scrolls up/down and
+  sideways inside the board only; a hand scroll shows "↓ Back to where the teacher is"; the shown page loads, the unshown
+  page 3 is refused (404); after the lesson the preparation page reads "🔖 You stopped at page 2"; the replay shows the
+  page under the ink. All 8 test materials were then removed through "Remove" (archived; pictures stay in the private bucket).
+- Fixes found by that run: (1) one dropped database connection failed the whole upload — reserving and finishing a
+  batch are now retried (only on an unexpected failure, never on a refusal); (2) the picker stayed empty 8–60 s at the
+  start of a lesson because one browser's server actions run one at a time (joining, audio, recording first) — the
+  teacher's library and the pages the board already shows now come with the page, and a page opened later is shown
+  from its id at once (its shape from the picture until its details arrive). Picker now instant. 954/954, lint,
+  typecheck, build green.

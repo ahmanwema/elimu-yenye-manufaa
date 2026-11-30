@@ -32,7 +32,8 @@ import { AuthorizationError } from "@/server/authz/policy";
 import { getDb } from "@/server/db";
 import { DomainError } from "@/server/services/errors";
 import { getLiveSessionView } from "@/server/services/live-sessions";
-import { whiteboardWriters } from "@/server/services/whiteboard";
+import { whiteboardTeachers, whiteboardWriters } from "@/server/services/whiteboard";
+import { boardMaterialPages, sessionMaterials } from "@/server/services/lesson-materials";
 import { recorderPlan } from "@/server/services/session-audio";
 import { activeSessionRecording, listSessionRecordings } from "@/server/services/session-recording";
 
@@ -101,6 +102,13 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
   const boardWrite = Boolean(onPrimary && (can.authorWhiteboard || (isStudent && me?.admission === "ADMITTED" && me?.whiteboardGrantedAt)));
   const boardTurn = Boolean(onPrimary && can.authorWhiteboard);
   const writers = live && thisDevice ? await whiteboardWriters(db, session.id) : [];
+  const teachers = live && thisDevice ? await whiteboardTeachers(db, session.id) : [];
+  // Prepared pages (A163) come with the page: asked for from the browser, they waited behind the
+  // other calls of joining (one browser's server actions run one at a time).
+  const boardShown = live && thisDevice && !me?.removedAt;
+  const shownMaterialPages = boardShown ? await boardMaterialPages(db, session.id) : [];
+  // (A writer the service does not count as teaching simply gets no library: never a failed page.)
+  const library = boardShown && boardTurn ? await sessionMaterials(db, actor, session.id).catch(() => null) : null;
   // M6 (A160): the recording teacher's primary device records the lesson audio for the replay.
   const recorder = onPrimary && can.authorWhiteboard ? await recorderPlan(db, actor, session.id) : null;
 
@@ -144,7 +152,14 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
           {l.boardHeading}
         </h2>
         {live && thisDevice && !me?.removedAt ? (
-          <LiveBoard sessionId={session.id} connectionId={thisDevice.id} myProfileId={actor.profileId} canWrite={boardWrite} canTurnPages={boardTurn} writers={writers} labels={l.board} />
+          <LiveBoard sessionId={session.id} connectionId={thisDevice.id} myProfileId={actor.profileId} canWrite={boardWrite} canTurnPages={boardTurn}
+            writers={writers}
+            teachers={teachers}
+            initialMaterialPages={shownMaterialPages}
+            initialLibrary={library}
+            prepareHref={boardTurn ? `/${locale}/markaz/${session.tenantId}/classes/${session.classId}/materials` : null}
+            labels={l.board}
+          />
         ) : (
           <div className="board-surface">
             <p className="muted">{live ? l.joiningClass : l.boardSoon}</p>

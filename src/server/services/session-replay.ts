@@ -5,6 +5,7 @@ import { AuthorizationError, type Actor } from "@/server/authz/policy";
 import { RECORDING_BUCKET, type ObjectStorage } from "@/server/storage/object-storage";
 import { enrollmentAccess, loadClassContext } from "./class-context";
 import { DomainError } from "./errors";
+import { boardMaterialPages } from "./lesson-materials";
 
 /**
  * Lesson replay (media plan M6b, A160): after a lesson ends, the board redraws itself in time with
@@ -30,6 +31,8 @@ export type ReplayStroke = {
   atMs: number;
   /** How long it took to draw (0 when unknown); the replay draws it from atMs - drawMs to atMs. */
   drawMs: number;
+  /** PAGE rows: the prepared page this board page shows (A163). */
+  materialPageId: string | null;
 };
 export type ReplayPiece = { seq: number; startMs: number; durationMs: number; url: string; mimeType: string };
 
@@ -71,7 +74,7 @@ export async function getSessionReplay(db: PrismaClient, storage: ObjectStorage,
   const strokes = await db.liveWhiteboardStroke.findMany({
     where: { sessionId: session.id },
     orderBy: { seq: "asc" },
-    select: { seq: true, page: true, tool: true, color: true, width: true, points: true, drawnMs: true, createdAt: true },
+    select: { seq: true, page: true, tool: true, color: true, width: true, points: true, drawnMs: true, createdAt: true, materialPageId: true },
     take: 20_000,
   });
   const replayStrokes: ReplayStroke[] = strokes.map((s) => ({
@@ -83,6 +86,7 @@ export async function getSessionReplay(db: PrismaClient, storage: ObjectStorage,
     points: s.points as [number, number][],
     atMs: Math.max(0, s.createdAt.getTime() - origin),
     drawMs: s.drawnMs ?? 0,
+    materialPageId: s.materialPageId,
   }));
 
   const lastPiece = pieces.at(-1);
@@ -95,6 +99,8 @@ export async function getSessionReplay(db: PrismaClient, storage: ObjectStorage,
   return {
     session: { id: session.id, title: session.title, className: session.class.name, tenantId: cls.tenantId, classId: cls.id, startedAt: session.actualStartAt },
     hasAudio: pieces.length > 0,
+    // Pages of prepared books or notes the lesson showed; their pictures load through /api/lesson-pages.
+    materialPages: await boardMaterialPages(db, session.id),
     pieces,
     strokes: replayStrokes,
     durationMs,

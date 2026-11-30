@@ -79,3 +79,16 @@ export const RECORDING_AUDIO_MIME_TYPES = ["audio/webm", "audio/mp4", "audio/ogg
 export const MAX_RECORDING_AUDIO_CHUNK_BYTES = 10 * 1024 * 1024;
 /** Length of one piece. Engineering default, not a business rule. */
 export const RECORDING_AUDIO_CHUNK_MS = 60_000;
+
+/**
+ * A163: private bucket for prepared lesson materials (books, notes), one picture per page. The
+ * teacher's browser makes the pictures; the original PDF is never uploaded.
+ */
+export const LESSON_MATERIAL_BUCKET = "lesson-materials";
+export const LESSON_MATERIAL_PAGE_MIME_TYPES = ["image/webp", "image/jpeg", "image/png"] as const;
+/** One page picture: 3 MiB (same value in the DB CHECK and the bucket limit). */
+export const MAX_LESSON_MATERIAL_PAGE_BYTES = 3 * 1024 * 1024;
+
+export function newLessonMaterialPageObjectKey(): string {
+  return newObjectKey("material-pages");
+}

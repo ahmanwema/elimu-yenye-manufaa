@@ -33,6 +33,17 @@ export async function runAsActor<T>(
   }
 }
 
+/** Like runAsActor, without refreshing the page: for calls a client component makes while it runs. */
+export async function runAsActorQuiet<T>(fn: (db: PrismaClient, actor: Actor) => Promise<T>): Promise<ActionResult<T>> {
+  const current = await getCurrentActor();
+  if (current.state !== "signed-in") return { status: "error", code: "forbidden" };
+  try {
+    return { status: "ok", data: await fn(getDb(), current.actor) };
+  } catch (error) {
+    return { status: "error", code: toResultCode(error) };
+  }
+}
+
 export function field(formData: FormData, name: string): string | undefined {
   const value = formData.get(name);
   return typeof value === "string" ? value : undefined;

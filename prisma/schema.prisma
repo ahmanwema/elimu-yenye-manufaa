@@ -41,6 +41,7 @@ model Profile {
   liveParticipations           LiveSessionParticipant[]
   chatMessages                 LiveChatMessage[]
   whiteboardStrokes            LiveWhiteboardStroke[]
+  lessonMaterials              LessonMaterial[]
   joinLinksCreated             JoinLink[]                      @relation("JoinLinkCreator")
   joinLinksRevoked             JoinLink[]                      @relation("JoinLinkRevoker")
   joinLinkUses                 JoinLinkUse[]
@@ -952,6 +953,7 @@ model Class {
   enrollments ClassEnrollment[]
   sessions    LiveSession[]
   joinLinks   JoinLink[]
+  materials   LessonMaterial[]
 
   @@unique([id, tenantId])
   @@index([tenantId, status])
@@ -1373,13 +1375,69 @@ model LiveWhiteboardStroke {
   drawnMs         Int?           @map("drawn_ms")
   /// When the stroke was finished: the browser's report on the server clock if plausible (within the last minute), else server receive time (A161).
   createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  /// PAGE rows only: the page of a prepared book or notes this board page shows (A163). Set on
+  /// every move to such a page, so the rows also tell where the teacher stopped in the book.
+  materialPageId  String?        @map("material_page_id") @db.Uuid
 
-  session LiveSession @relation(fields: [sessionId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
-  author  Profile     @relation(fields: [authorProfileId], references: [id], onDelete: Restrict)
+  session      LiveSession         @relation(fields: [sessionId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
+  author       Profile             @relation(fields: [authorProfileId], references: [id], onDelete: Restrict)
+  materialPage LessonMaterialPage? @relation(fields: [materialPageId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
 
   @@unique([sessionId, seq])
   @@unique([sessionId, strokeId])
+  @@index([materialPageId])
   @@map("live_whiteboard_strokes")
+}
+
+/// A book (PDF) or notes (pictures) a teacher prepared for a class (A163). Each page is stored as
+/// one picture, made in the teacher's browser, in the PRIVATE lesson-materials bucket. Usable once
+/// every page arrived (readyAt). Students never get the file; they see a page only when the
+/// teacher shows it in a lesson, and in that lesson's replay. Server-only table.
+model LessonMaterial {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  classId     String    @map("class_id") @db.Uuid
+  title       String
+  /// "PDF" or "IMAGES".
+  sourceKind  String    @map("source_kind")
+  pageCount   Int       @map("page_count")
+  createdById String    @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readyAt     DateTime? @map("ready_at") @db.Timestamptz(6)
+  archivedAt  DateTime? @map("archived_at") @db.Timestamptz(6)
+
+  class     Class                @relation(fields: [classId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  createdBy Profile              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  pages     LessonMaterialPage[]
+
+  @@unique([id, classId, tenantId])
+  @@index([classId])
+  @@map("lesson_materials")
+}
+
+/// One page of a LessonMaterial: a picture (WebP, JPEG or PNG) under a server-generated key.
+/// Counts once the server checked what was stored (finalizedAt).
+model LessonMaterialPage {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  classId          String    @map("class_id") @db.Uuid
+  materialId       String    @map("material_id") @db.Uuid
+  pageNo           Int       @map("page_no")
+  /// Picture size in pixels (for the page's shape on every screen).
+  width            Int
+  height           Int
+  mimeType         String    @map("mime_type")
+  storageObjectKey String    @unique @map("storage_object_key")
+  byteSize         Int?      @map("byte_size")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  finalizedAt      DateTime? @map("finalized_at") @db.Timestamptz(6)
+
+  material LessonMaterial         @relation(fields: [materialId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
+  shownOn  LiveWhiteboardStroke[]
+
+  @@unique([materialId, pageNo])
+  @@unique([id, classId, tenantId])
+  @@map("lesson_material_pages")
 }
 
 // --- Self-service onboarding (2026-11-22) -------------------------------------------------

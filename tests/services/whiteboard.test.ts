@@ -41,17 +41,17 @@ describe("storing strokes", () => {
   it("the server gives the board order; strokes go on the page the board shows", async () => {
     const { teacher } = await liveBoard();
     const t = await as(U.teacherA);
-    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62))).toEqual({ seq: 1, page: 1 });
-    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62))).toEqual({ seq: 2, page: 1 });
+    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62))).toEqual({ seq: 1, page: 1, materialPageId: null });
+    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(62))).toEqual({ seq: 2, page: 1, materialPageId: null });
     // "+": a fresh page 2, page 1 stays as it was.
-    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 2), When(63))).toEqual({ seq: 3, page: 2 });
-    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(64))).toEqual({ seq: 4, page: 2 });
+    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 2), When(63))).toEqual({ seq: 3, page: 2, materialPageId: null });
+    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(64))).toEqual({ seq: 4, page: 2, materialPageId: null });
     // Back to page 1 to point at something, and write on it.
-    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 1), When(65))).toEqual({ seq: 5, page: 1 });
-    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(65))).toEqual({ seq: 6, page: 1 });
+    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 1), When(65))).toEqual({ seq: 5, page: 1, materialPageId: null });
+    expect(await storeWhiteboardStroke(db, t, pen(teacher.connectionId), When(65))).toEqual({ seq: 6, page: 1, materialPageId: null });
     // "+" from page 1 opens page 3 (one past the highest), never a page out of thin air.
     await expect(storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 4), When(66))).rejects.toMatchObject({ code: "invalid_input" });
-    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 3), When(66))).toEqual({ seq: 7, page: 3 });
+    expect(await storeWhiteboardStroke(db, t, goTo(teacher.connectionId, 3), When(66))).toEqual({ seq: 7, page: 3, materialPageId: null });
     const rows = await db.liveWhiteboardStroke.findMany({ orderBy: { seq: "asc" }, select: { tool: true, page: true, width: true } });
     expect(rows.map((r) => [r.tool, r.page])).toEqual([["PEN", 1], ["PEN", 1], ["PAGE", 2], ["PEN", 2], ["PAGE", 1], ["PEN", 1], ["PAGE", 3]]);
     expect(rows[2].width).toBeNull();

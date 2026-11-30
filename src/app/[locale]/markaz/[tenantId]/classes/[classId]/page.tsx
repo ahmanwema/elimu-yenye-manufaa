@@ -133,6 +133,13 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
       </div>
       <h1 className="page-title">{cls.name}</h1>
       {cls.description ? <p className="muted">{cls.description}</p> : null}
+      {canCreateSession(actor, ctx) ? (
+        <p>
+          <a className="button button-secondary" href={`/${locale}/markaz/${cls.tenantId}/classes/${cls.id}/materials`}>
+            {dict.materials.link}
+          </a>
+        </p>
+      ) : null}
       {!tzSet ? <p role="alert" className="callout">{l.timezoneRequired}</p> : null}
       {/* A session in progress is the one thing a student opens this page for: put the way in first. */}
       {liveNow ? (

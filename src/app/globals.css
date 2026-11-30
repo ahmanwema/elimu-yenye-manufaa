@@ -1733,10 +1733,57 @@ code {
 .board-canvas {
   direction: ltr;
 }
+/* The page sheet: a blank page is 16:9, a prepared page has its picture's shape (A163). The
+   picture lies under the ink canvas, so the eraser only ever takes ink. */
+.board-sheet {
+  position: relative;
+  inline-size: 100%;
+  margin-inline: auto;
+  background: #ffffff;
+}
+.board-sheet-picture {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
 .board-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   inline-size: 100%;
+  block-size: 100%;
   touch-action: none;
+}
+/* A tall book page scrolls inside the board (and can be zoomed); on a phone it fills the width. */
+.board-scroll {
+  max-block-size: min(78dvh, 1100px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.board-canvas.can-scroll {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.board-main {
+  position: relative;
+  min-inline-size: 0;
+}
+.board-follow {
+  position: absolute;
+  inset-block-end: var(--space-3);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.board-highlighter {
+  background: linear-gradient(135deg, #fde047, #facc15);
+}
+.board-book-nav {
+  gap: var(--space-1);
+  align-items: center;
 }
 .board-canvas.can-write {
   cursor: crosshair;
@@ -1780,10 +1827,29 @@ button.board-thumb {
   border-color: var(--accent-primary);
   box-shadow: 0 0 0 2px var(--accent-primary);
 }
+.board-thumb {
+  aspect-ratio: 16 / 9;
+}
+.board-thumb-sheet {
+  position: relative;
+  display: block;
+  block-size: 100%;
+  max-inline-size: 100%;
+  margin-inline: auto;
+  background: #ffffff;
+}
+.board-thumb-sheet img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
 .board-thumb-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   inline-size: 100%;
-  aspect-ratio: 16 / 9;
+  block-size: 100%;
   direction: ltr;
 }
 .board-thumb-number {
@@ -1830,6 +1896,40 @@ button.board-thumb {
 }
 .live-board:fullscreen .board-pages {
   max-block-size: 85dvh;
+}
+.live-board:fullscreen .board-scroll {
+  max-block-size: calc(100dvh - 6rem);
+}
+.board-picker-item {
+  display: grid;
+  gap: var(--space-2);
+}
+.board-picker-number {
+  inline-size: 5.5rem;
+}
+/* ---- Lesson preparation (A163) ---- */
+.material-list {
+  gap: var(--space-3);
+}
+.material-item {
+  display: grid;
+  gap: var(--space-2);
+}
+.material-head {
+  align-items: center;
+  gap: var(--space-2);
+}
+.material-head .card-title {
+  margin: 0;
+}
+.material-stop {
+  font-weight: 600;
+}
+.material-history li {
+  padding-block: 2px;
+}
+.material-progress {
+  inline-size: 100%;
 }
 .board:fullscreen {
   background: var(--surface-bg);
