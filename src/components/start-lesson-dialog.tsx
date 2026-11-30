@@ -15,10 +15,13 @@ export function StartLessonDialog({
   title,
   closeLabel,
   className = "start-lesson-button",
+  cover,
   children,
 }: {
   label: string;
   sublabel?: string | null;
+  /** A book's first page, shown on its card (teaching staff only, A164). */
+  cover?: string | null;
   title: string;
   closeLabel: string;
   className?: string;
@@ -38,6 +41,11 @@ export function StartLessonDialog({
           d.querySelector<HTMLButtonElement>("button[type=submit]")?.focus();
         }}
       >
+        {cover ? (
+          // A private page picture, authorized on every load: the image optimizer must not fetch or cache it.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="start-lesson-cover" src={cover} alt="" loading="lazy" draggable={false} />
+        ) : null}
         <span className="start-lesson-name">{label}</span>
         {sublabel ? <span className="start-lesson-sub">{sublabel}</span> : null}
       </button>

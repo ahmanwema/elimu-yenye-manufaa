@@ -1157,6 +1157,7 @@ model LiveSession {
   id                     String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId               String                @map("tenant_id") @db.Uuid
   classId                String                @map("class_id") @db.Uuid
+  materialId             String?               @map("material_id") @db.Uuid
   kind                   LiveSessionKind
   status                 LiveSessionStatus
   /// Generated from a recurring schedule (NULL for one-off and ad hoc sessions).
@@ -1184,6 +1185,9 @@ model LiveSession {
   substituteAssignedAt   DateTime?             @map("substitute_assigned_at") @db.Timestamptz(6)
 
   class             Class                    @relation(fields: [classId, tenantId], references: [id, tenantId], onDelete: Restrict)
+  /// The book or notes this lesson is about (A164), chosen when it is started or planned; the
+  /// foreign key keeps it inside the class. Optional: a lesson may use a blank board.
+  book              LessonMaterial?          @relation(fields: [materialId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
   schedule          ClassSchedule?           @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
   substitute        Profile?                 @relation("SessionSubstitute", fields: [substituteProfileId], references: [id], onDelete: Restrict)
   participants      LiveSessionParticipant[]
@@ -1197,6 +1201,7 @@ model LiveSession {
   @@unique([scheduleId, scheduledStartAt])
   @@index([classId, scheduledStartAt])
   @@index([tenantId, status, scheduledStartAt])
+  @@index([materialId])
   @@map("live_sessions")
 }
 
@@ -1409,6 +1414,7 @@ model LessonMaterial {
   class     Class                @relation(fields: [classId, tenantId], references: [id, tenantId], onDelete: Restrict)
   createdBy Profile              @relation(fields: [createdById], references: [id], onDelete: Restrict)
   pages     LessonMaterialPage[]
+  sessions  LiveSession[]
 
   @@unique([id, classId, tenantId])
   @@index([classId])

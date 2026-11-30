@@ -1651,6 +1651,38 @@ code {
 .start-lesson-button:focus-visible {
   border-color: var(--accent-primary);
 }
+a.start-lesson-button {
+  text-decoration: none;
+}
+/* A164: a class's books as cards, the first page as the cover */
+.book-grid {
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  align-items: stretch;
+}
+.book-card {
+  align-content: start;
+}
+.start-lesson-cover {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  object-position: top;
+  border-radius: calc(var(--radius) / 2);
+  border: 1px solid var(--border);
+  background: #fff;
+  margin-block-end: var(--space-1);
+}
+.book-card-plain {
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+  border-style: dashed;
+}
+.live-hub-book {
+  margin: 0;
+  font-weight: 600;
+}
 .start-lesson-name {
   font-weight: 700;
   font-size: 1.1rem;

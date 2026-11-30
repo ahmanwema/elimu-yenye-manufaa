@@ -44,6 +44,7 @@ import {
   startAllowedFrom,
   waitingRoomOpensAt,
 } from "./live-rules";
+import { openLessonBook, requireLessonBook } from "./lesson-materials";
 import { requireOptionCEnabled } from "./option-c";
 import { activeSessionRecording, registerSessionRecordingParticipant } from "./session-recording";
 
@@ -85,6 +86,8 @@ const scheduledSchema = z.object({
   durationMinutes: durationSchema,
   title: z.string().trim().max(200).optional(),
   recordingEnabled: z.boolean().optional(),
+  /** A164: the book or notes the lesson is about (optional). */
+  materialId: z.uuid().optional(),
 });
 
 /** A scheduled one-off session (the default kind, A112): an assigned teacher or a Markaz Admin. */
@@ -101,11 +104,13 @@ export async function createScheduledSession(db: PrismaClient, actor: Actor, inp
   const end = new Date(start.getTime() + d.durationMinutes * MINUTE);
   const now = options.now ?? new Date();
   if (end.getTime() <= now.getTime()) throw new DomainError("invalid_input");
+  const materialId = d.materialId ? await requireLessonBook(db, cls.id, d.materialId) : null;
   return db.$transaction(async (tx) => {
     const row = await tx.liveSession.create({
       data: {
         tenantId: cls.tenantId,
         classId: cls.id,
+        materialId,
         kind: "SCHEDULED",
         status: "SCHEDULED",
         title: d.title || null,
@@ -178,6 +183,8 @@ const adHocSchema = z.object({
   durationMinutes: durationSchema.optional(),
   title: z.string().trim().max(200).optional(),
   recordingEnabled: z.boolean().optional(),
+  /** A164: the book or notes the lesson is about (optional). */
+  materialId: z.uuid().optional(),
 });
 
 /** An ad hoc session is created and started at once (A114). */
@@ -192,6 +199,7 @@ export async function startAdHocSession(db: PrismaClient, actor: Actor, input: u
   if (d.recordingEnabled) await requireOptionCEnabled(db, cls.tenantId);
   const now = options.now ?? new Date();
   const end = new Date(now.getTime() + (d.durationMinutes ?? DEFAULT_AD_HOC_DURATION_MINUTES) * MINUTE);
+  const materialId = d.materialId ? await requireLessonBook(db, cls.id, d.materialId) : null;
   return db.$transaction(async (tx) => {
     let id: string;
     try {
@@ -199,6 +207,7 @@ export async function startAdHocSession(db: PrismaClient, actor: Actor, input: u
         data: {
           tenantId: cls.tenantId,
           classId: cls.id,
+          materialId,
           kind: "AD_HOC",
           status: "LIVE",
           title: d.title || null,
@@ -219,6 +228,7 @@ export async function startAdHocSession(db: PrismaClient, actor: Actor, input: u
     }
     await auditSession(tx, actor.profileId, cls.tenantId, "SESSION_CREATED", id, now, { kind: "AD_HOC" });
     await auditSession(tx, actor.profileId, cls.tenantId, "SESSION_STARTED", id, now);
+    await openLessonBook(tx, id, actor.profileId, now);
     return id;
   });
 }
@@ -254,6 +264,7 @@ export async function startSession(db: PrismaClient, actor: Actor, input: unknow
       throw error;
     }
     await auditSession(tx, actor.profileId, session.tenantId, "SESSION_STARTED", session.id, now);
+    await openLessonBook(tx, session.id, actor.profileId, now);
   });
 }
 

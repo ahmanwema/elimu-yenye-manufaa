@@ -936,3 +936,25 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   teacher's library and the pages the board already shows now come with the page, and a page opened later is shown
   from its id at once (its shape from the picture until its details arrive). Picker now instant. 954/954, lint,
   typecheck, build green.
+
+## 2026-11-30 — The lesson's book on Live (A164)
+
+- Owner: a subject (class, e.g. "lugha") holds several books; on Live the teacher taps the class, then its books as
+  cards, then a book opens the start-a-lesson window; students' Live cards say which subject and which book. Proposal
+  accepted ("nakubali"): students see title and page only, no cover; a book is optional; schedules' default book later.
+- Migration 31 `20261130000100_lesson_book` (ADDITIVE: `live_sessions.material_id`, index, composite FK to
+  `lesson_materials(id, class_id, tenant_id)`). **Applied to DEV** on owner approval ("ndio endelea");
+  `compare-schema.mjs` reports "No differences" at 31 migrations.
+- Services: `requireLessonBook`, `openLessonBook` (on start, an empty board's first row is a PAGE row binding board
+  page 1 to the book where the class stopped), `listClassBooks` (staff; cover = page 1; book in use first),
+  `lessonBooksNow` (Live cards: latest book page shown, else the starting book); `startAdHocSession`,
+  `createScheduledSession` take `materialId`; `startSession` opens the book.
+- UI: Live → class cards (links) → `/live?class=…` book cards (cover, "🔖 p. N / total", blank board, upload) → the
+  start window titled "class · book", noting the page it opens on; Live-now cards show "📖 book · p. N"; the class
+  list's "▶ Start" leads to the same cards.
+- Tests: `tests/services/lesson-book.test.ts` (4). Full suite **958/958 in 56 files**; lint, typecheck, build green.
+- E2E (local production build against DEV, headless Chrome): **19/19 passed**. Upload a 3-page PDF, go from the class
+  list's "▶ Anza" or the Live class card to the book cards (cover loaded, "Kurasa 3 · bado hakijaanza", blank board,
+  upload), open the start window ("Mazoezi · book"), start. The board opens on book page 1 without opening the book
+  picker. Turn to page 2; a student on a phone sees "📖 book · uk. 2" with no cover. End the lesson; the card shows
+  "2 / 3"; the next lesson opens on book page 2. Test books were archived afterwards, and no lesson was left open.

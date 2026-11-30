@@ -10,6 +10,7 @@ import {
   type ObjectStorage,
 } from "@/server/storage/object-storage";
 import { enrollmentAccess, loadClassContext, loadSessionContext } from "./class-context";
+import type { Tx } from "./audit";
 import { DomainError } from "./errors";
 
 /**
@@ -155,7 +156,7 @@ export type MaterialProgress = { lastPage: number | null; lastShownAt: Date | nu
  * Where the class stopped in each material, from the board rows: the last page shown, and per
  * lesson the first and last page and how many different pages it showed (most recent first).
  */
-export async function materialProgress(db: PrismaClient, materialIds: string[]): Promise<Map<string, MaterialProgress>> {
+export async function materialProgress(db: PrismaClient | Tx, materialIds: string[]): Promise<Map<string, MaterialProgress>> {
   const out = new Map<string, MaterialProgress>(materialIds.map((id) => [id, { lastPage: null, lastShownAt: null, sessions: [] }]));
   if (materialIds.length === 0) return out;
   const rows = await db.liveWhiteboardStroke.findMany({
@@ -298,4 +299,103 @@ export async function authorizeMaterialPage(db: PrismaClient, actor: Actor, page
 /** A short-lived link to a page picture, after authorizeMaterialPage. */
 export async function signMaterialPage(storage: ObjectStorage, where: { bucket: string; key: string }) {
   return (await storage.createSignedDownloadUrl(where.bucket, where.key, MATERIAL_PAGE_URL_TTL_SECONDS)).url;
+}
+
+// --- The book a lesson is about (A164) --------------------------------------------------------
+
+const bookIdSchema = z.uuid();
+
+/**
+ * A lesson may be about one book or set of notes: a ready, not removed material of the same class.
+ * Anything else is refused as invalid input (the foreign key also keeps it inside the class).
+ */
+export async function requireLessonBook(db: PrismaClient | Tx, classId: string, materialId: unknown): Promise<string> {
+  const id = bookIdSchema.safeParse(materialId);
+  if (!id.success) throw new DomainError("invalid_input");
+  const m = await db.lessonMaterial.findUnique({ where: { id: id.data }, select: { classId: true, readyAt: true, archivedAt: true } });
+  if (!m || m.classId !== classId || !m.readyAt || m.archivedAt) throw new DomainError("invalid_input");
+  return id.data;
+}
+
+/**
+ * When a lesson about a book starts, its board opens on that book where the class stopped (or at
+ * page 1): the first board row is a PAGE row binding board page 1 to that page. Only on an empty
+ * board, so a restart never adds a second opening. A book removed since the lesson was planned is
+ * simply not opened.
+ */
+export async function openLessonBook(tx: Tx, sessionId: string, actorId: string, now: Date) {
+  const session = await tx.liveSession.findUnique({ where: { id: sessionId }, select: { id: true, tenantId: true, classId: true, materialId: true } });
+  if (!session?.materialId) return;
+  const book = await tx.lessonMaterial.findUnique({ where: { id: session.materialId }, select: { readyAt: true, archivedAt: true } });
+  if (!book?.readyAt || book.archivedAt) return;
+  if (await tx.liveWhiteboardStroke.findFirst({ where: { sessionId }, select: { id: true } })) return;
+  const resume = (await materialProgress(tx, [session.materialId])).get(session.materialId)?.lastPage ?? 1;
+  const page = await tx.lessonMaterialPage.findFirst({ where: { materialId: session.materialId, pageNo: resume, finalizedAt: { not: null } }, select: { id: true } });
+  if (!page) return;
+  await tx.liveWhiteboardStroke.create({
+    data: {
+      tenantId: session.tenantId,
+      classId: session.classId,
+      sessionId,
+      seq: 1,
+      page: 1,
+      strokeId: crypto.randomUUID(),
+      authorProfileId: actorId,
+      tool: "PAGE",
+      points: [],
+      createdAt: now,
+      materialPageId: page.id,
+    },
+  });
+}
+
+export type ClassBook = { id: string; title: string; pageCount: number; coverPageId: string | null; lastPage: number | null; lastShownAt: Date | null };
+
+/** The books and notes a lesson of this class can be about, for the start-a-lesson cards. */
+export async function listClassBooks(db: PrismaClient, actor: Actor, classId: unknown): Promise<ClassBook[]> {
+  const id = z.uuid().safeParse(classId);
+  if (!id.success) throw new DomainError("invalid_input");
+  const ctx = await loadClassContext(db, id.data);
+  if (!canCreateSession(actor, ctx)) throw new AuthorizationError();
+  const rows = await db.lessonMaterial.findMany({
+    where: { classId: id.data, archivedAt: null, readyAt: { not: null } },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, title: true, pageCount: true, pages: { where: { pageNo: 1 }, select: { id: true } } },
+  });
+  const progress = await materialProgress(db, rows.map((r) => r.id));
+  return rows
+    .map((r) => {
+      const p = progress.get(r.id);
+      return { id: r.id, title: r.title, pageCount: r.pageCount, coverPageId: r.pages[0]?.id ?? null, lastPage: p?.lastPage ?? null, lastShownAt: p?.lastShownAt ?? null };
+    })
+    .sort((a, b) => (b.lastShownAt?.getTime() ?? 0) - (a.lastShownAt?.getTime() ?? 0)); // the book in use first
+}
+
+export type LessonBookNow = { title: string; pageNo: number | null; pageCount: number };
+
+/**
+ * For the "live now" cards: which book each lesson is in and on which page — the latest prepared
+ * page its board showed, else the book it was started with. Titles and page numbers only, never
+ * a picture (students see pages only inside the lesson, A163). Callers list only lessons the
+ * person may enter.
+ */
+export async function lessonBooksNow(db: PrismaClient, sessions: { id: string; materialId: string | null }[]): Promise<Map<string, LessonBookNow>> {
+  const out = new Map<string, LessonBookNow>();
+  if (sessions.length === 0) return out;
+  const rows = await db.liveWhiteboardStroke.findMany({
+    where: { sessionId: { in: sessions.map((s) => s.id) }, tool: "PAGE", materialPageId: { not: null } },
+    orderBy: { seq: "desc" },
+    distinct: ["sessionId"],
+    select: { sessionId: true, materialPage: { select: { pageNo: true, material: { select: { title: true, pageCount: true } } } } },
+  });
+  for (const r of rows) if (r.materialPage) out.set(r.sessionId, { title: r.materialPage.material.title, pageNo: r.materialPage.pageNo, pageCount: r.materialPage.material.pageCount });
+  const rest = sessions.filter((s) => !out.has(s.id) && s.materialId);
+  if (rest.length) {
+    const books = await db.lessonMaterial.findMany({ where: { id: { in: rest.map((s) => s.materialId!) } }, select: { id: true, title: true, pageCount: true } });
+    for (const s of rest) {
+      const b = books.find((x) => x.id === s.materialId);
+      if (b) out.set(s.id, { title: b.title, pageNo: null, pageCount: b.pageCount });
+    }
+  }
+  return out;
 }

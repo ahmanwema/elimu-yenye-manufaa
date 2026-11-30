@@ -4,6 +4,7 @@ import type { Actor } from "@/server/authz/policy";
 import { listMyTenants } from "@/server/data/tenants";
 import { enrollmentAccess, loadClassContext } from "./class-context";
 import { listClasses } from "./classes";
+import { lessonBooksNow, type LessonBookNow } from "./lesson-materials";
 
 /**
  * The "Live" page (owner request 2026-11-29): every lesson going on now that this person may
@@ -25,6 +26,8 @@ export type LiveNow = {
   recording: boolean;
   /** The Markaz time zone, for showing the start time (display only, A131). */
   timezone: string | null;
+  /** A164: the book the lesson is in and the page (titles only, never a picture). */
+  book: LessonBookNow | null;
 };
 export type StartableClass = { classId: string; className: string; subject: string | null; tenantId: string; tenantName: string; timezone: string | null };
 
@@ -39,16 +42,17 @@ export async function getLiveHub(db: PrismaClient, actor: Actor, now: Date = new
     const tz = await db.tenant.findUnique({ where: { id: t.id }, select: { timezone: true } });
     const sessions = await db.liveSession.findMany({
       where: { classId: { in: classes.map((c) => c.id) }, status: "LIVE" },
-      select: { id: true, classId: true, title: true, actualStartAt: true, recordingEnabled: true },
+      select: { id: true, classId: true, title: true, actualStartAt: true, recordingEnabled: true, materialId: true },
       orderBy: { actualStartAt: "desc" },
     });
+    const books = await lessonBooksNow(db, sessions);
     for (const c of classes) {
       const ctx = await loadClassContext(db, c.id);
       const staff = canViewClassAsStaff(actor, ctx);
       const reader = staff || studentHasClassAccess(actor, ctx, await enrollmentAccess(db, c.id, actor.profileId, now));
       if (reader) {
         for (const s of sessions.filter((x) => x.classId === c.id)) {
-          live.push({ sessionId: s.id, classId: c.id, className: c.name, tenantId: t.id, tenantName: t.name, title: s.title, startedAt: s.actualStartAt, recording: s.recordingEnabled, timezone: tz?.timezone ?? null });
+          live.push({ sessionId: s.id, classId: c.id, className: c.name, tenantId: t.id, tenantName: t.name, title: s.title, startedAt: s.actualStartAt, recording: s.recordingEnabled, timezone: tz?.timezone ?? null, book: books.get(s.id) ?? null });
         }
       }
       if (canCreateSession(actor, ctx)) {

@@ -211,6 +211,7 @@ export async function createSessionAction(_prev: ActionResult, formData: FormDat
       durationMinutes: field(formData, "durationMinutes"),
       title: optionalText(formData, "title"),
       recordingEnabled: checked(formData, "recordingEnabled"),
+      materialId: optionalText(formData, "materialId"),
     });
   });
 }
@@ -234,6 +235,7 @@ export async function startAdHocSessionAction(_prev: ActionResult, formData: For
       durationMinutes: optionalInt(formData, "durationMinutes") ?? undefined,
       title: optionalText(formData, "title"),
       recordingEnabled: record,
+      materialId: optionalText(formData, "materialId"),
     });
     await joinAndRemember(db, actor, sessionId);
     await autoStartRecording(db, actor, sessionId);
