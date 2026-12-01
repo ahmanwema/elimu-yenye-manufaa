@@ -978,3 +978,16 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   "Rudi kitabuni · uk. 1"; › opened book page 2; after another "+" it offered uk. 2 and went back; the student
   followed. CDP's `synthesizeScrollGesture` does not scroll even a plain page in headless Chrome, so the drags are
   real touch events.
+
+## 2026-12-01 — The Markaz name in the top bar
+
+- Owner request: the top bar should show the name of the madrasa the student or teacher belongs to, not
+  "Elimu Yenye Manufaa".
+- Signed in with an ACTIVE membership: that Markaz's name. Someone in several Markaz sees the one in the URL, else
+  their first, as the navigation does (`brandTenant` in `src/lib/navigation.ts`). Signed out, a parent only, or a
+  Super Admin with no membership: the app name. The names come from `myMarkazNames` (services/tenants.ts), which
+  reads only the person's own Markaz. They stream into the static shell behind Suspense, with the app name as the
+  fallback. On phones under 600 px the name stays hidden as before, because the top bar has no room. The logo and
+  the footer are unchanged.
+- Tests: +2 (navigation, tenants). Browser check on the local build against DEV: teacher and student see "Home
+  Madrasa"; signed out sees "Elimu Yenye Manufaa".

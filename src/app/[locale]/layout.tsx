@@ -3,6 +3,7 @@ import { Inter, Lexend, Noto_Naskh_Arabic } from "next/font/google";
 import { Suspense, cache } from "react";
 import Image from "next/image";
 import { AppNav } from "@/components/app-nav";
+import { BrandName } from "@/components/brand-name";
 import { Icon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
@@ -12,7 +13,9 @@ import { LOCALES, localeDirection } from "@/i18n/config";
 import { getDictionary, getLocale } from "@/i18n/server";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import { getCurrentActor } from "@/server/auth";
+import { getDb } from "@/server/db";
 import { buildNav, buildNavByTenant } from "@/server/navigation";
+import { myMarkazNames } from "@/server/services/tenants";
 import "../globals.css";
 
 // Typefaces (A152), self-hosted by next/font at build time. Exposed as CSS variables that
@@ -75,7 +78,11 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
         <header className="topbar">
           <a className="brand" href={`/${locale}`}>
             <Image className="brand-logo" src="/brand/logo-128.png" alt="" width={36} height={36} />
-            <span>{dict.meta.title}</span>
+            <span>
+              <Suspense fallback={dict.meta.title}>
+                <ShellBrand />
+              </Suspense>
+            </span>
           </a>
           {/* The switcher reads the current path (request data on dynamic routes), so it
               streams in; the fallback links to each language's home page. */}
@@ -116,6 +123,16 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
       </body>
     </html>
   );
+}
+
+/** The top bar shows the person's Markaz name; signed out, or in no Markaz, the app name. */
+async function ShellBrand() {
+  const dict = await getDictionary();
+  const current = await getShellActor();
+  if (current.state !== "signed-in") return dict.meta.title;
+  const markaz = await myMarkazNames(getDb(), current.actor).catch(() => []);
+  if (markaz.length === 0) return dict.meta.title;
+  return <BrandName markaz={markaz} fallback={dict.meta.title} />;
 }
 
 /** Signed out: a "Sign in" button. Signed in: an avatar link to the account page. */

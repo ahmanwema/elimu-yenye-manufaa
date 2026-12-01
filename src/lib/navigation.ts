@@ -48,6 +48,16 @@ export function tenantFromPath(pathname: string): string | null {
   }
 }
 
+/**
+ * Whose name the top bar shows: the Markaz in the URL when the person belongs to it, else their
+ * first one (as the navigation does). Null when they belong to none: the app name is shown.
+ */
+export function brandTenant(pathname: string, memberOf: readonly string[]): string | null {
+  const inUrl = tenantFromPath(pathname);
+  if (inUrl && memberOf.includes(inUrl)) return inUrl;
+  return memberOf[0] ?? null;
+}
+
 /** The navigation for the current path: that Markaz's links when the person has some there. */
 export function navForPath(pathname: string, fallback: NavItem[], byTenant: Record<string, NavItem[]>): NavItem[] {
   const tenant = tenantFromPath(pathname);

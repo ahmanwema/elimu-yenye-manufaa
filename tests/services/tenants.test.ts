@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { AuthorizationError, canCreateTenant } from "@/server/authz/policy";
 import { DomainError } from "@/server/services/errors";
-import { createTenant, listTenants } from "@/server/services/tenants";
+import { createTenant, listTenants, myMarkazNames } from "@/server/services/tenants";
 import { actor, createTestPrisma, spyDb } from "../db/prisma";
 import { T, U } from "../support/fixture";
 
@@ -162,5 +162,20 @@ describe("listTenants", () => {
 
   it("denies a Markaz Admin — it is a platform-wide listing", async () => {
     await expect(listTenants(db, await as(U.adminA))).rejects.toThrow(AuthorizationError);
+  });
+});
+
+describe("myMarkazNames — the name in the top bar", () => {
+  it("is the person's own ACTIVE Markaz, in membership order, and nothing else", async () => {
+    const names = async (id: string) => (await myMarkazNames(db, await as(id))).map((m) => m.id);
+    expect(await names(U.studentX)).toEqual([T.A]);
+    expect(await names(U.studentY)).toEqual([T.B]);
+    expect((await names(U.teacherAB)).sort()).toEqual([T.A, T.B].sort());
+    expect(await names(U.studentLeft)).toEqual([]); // membership ended
+    expect(await names(U.parentActive)).toEqual([]); // a parent link is not a membership
+    expect(await names(U.superAdmin)).toEqual([]);
+    const [a] = await myMarkazNames(db, await as(U.adminA));
+    expect(a).toEqual({ id: T.A, name: expect.any(String) });
+    expect(a.name.length).toBeGreaterThan(0);
   });
 });

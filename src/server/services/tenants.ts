@@ -116,3 +116,15 @@ export async function listTenants(db: PrismaClient, actor: Actor) {
     select: { id: true, name: true, slug: true, createdAt: true },
   });
 }
+
+/**
+ * The names of the Markaz a person belongs to (ACTIVE memberships), in membership order, for the
+ * top bar. Only their own Markaz: the memberships themselves are the authorization.
+ */
+export async function myMarkazNames(db: PrismaClient, actor: Actor): Promise<{ id: string; name: string }[]> {
+  const ids = [...new Set(actor.memberships.filter((m) => m.status === "ACTIVE").map((m) => m.tenantId))];
+  if (ids.length === 0) return [];
+  const rows = await db.tenant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+  const byId = new Map(rows.map((r) => [r.id, r.name]));
+  return ids.flatMap((id) => (byId.has(id) ? [{ id, name: byId.get(id)! }] : []));
+}

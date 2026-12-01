@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DICTIONARIES } from "@/i18n/dictionaries";
-import { activeNavKey, bottomNav, BOTTOM_NAV_MAX, NAV_KEYS, navForPath, tenantFromPath, type NavItem } from "@/lib/navigation";
+import { activeNavKey, bottomNav, brandTenant, BOTTOM_NAV_MAX, NAV_KEYS, navForPath, tenantFromPath, type NavItem } from "@/lib/navigation";
 import type { Actor, ActorMembership } from "@/server/authz/policy";
 import { buildNav, buildNavByTenant } from "@/server/navigation";
 
@@ -177,5 +177,14 @@ describe("per-Markaz navigation (F5 switcher)", () => {
   it("tenantFromPath reads only the Markaz segment", () => {
     expect(tenantFromPath(`/ar/markaz/${T1}/finance`)).toBe(T1);
     expect(tenantFromPath("/ar/platform")).toBeNull();
+  });
+});
+
+describe("brandTenant — whose name the top bar shows", () => {
+  it("the Markaz in the URL when the person belongs to it, else their first, else none", () => {
+    expect(brandTenant(`/sw/markaz/${T2}/classes`, [T1, T2])).toBe(T2);
+    expect(brandTenant("/sw/live", [T1, T2])).toBe(T1);
+    expect(brandTenant(`/sw/markaz/${T2}`, [T1])).toBe(T1); // not theirs: never named from the URL
+    expect(brandTenant("/sw", [])).toBeNull();
   });
 });
