@@ -175,3 +175,15 @@ Given the student population includes minors:
 ## 9. What this document does not do
 
 It does not implement any of the above. It does not select a specific audit-log schema or backup-retention number — those require owner sign-off (see [../../DECISIONS.md](../../DECISIONS.md) §2 authorization boundaries).
+
+## 10. Qur'an darsa Q1 (2026-12-08, A165–A169)
+
+- **Third parties.**
+  - Browsers never contact Quran Foundation or an audio CDN.
+  - Page fonts come from our private bucket through `/api/quran/font/[page]`, for signed-in readers only.
+  - Quran Foundation recitations are relayed by `/api/quran/audio/qf/...`, which accepts only https hosts on an allowlist and follows no redirects.
+  - Uploaded pieces use 120-second signed URLs.
+- **Juz gate.** A page is served to anyone other than the Super Admin only when every juz it belongs to has an active sign-off whose pinned page checksums (font and layout) match the current ones. It is recomputed on every read; nothing has to remember to close it.
+- **Secrets.** The `QURAN_FOUNDATION_*` credentials and `CRON_SECRET` are server-only and never `NEXT_PUBLIC_`. The cron route compares the Bearer value in constant time and answers 404 otherwise.
+- **Privacy.** A person's study position is read and written only for that person (`actor.profileId`).
+- **Text integrity.** The Qur'an text is stored as received. Only the tajwid markup is stripped for a piece's plain text, and nothing else is changed.

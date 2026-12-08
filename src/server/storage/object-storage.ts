@@ -21,6 +21,10 @@ export interface ObjectStorage {
   readRange(bucket: string, key: string, offset: number, length: number): Promise<Uint8Array>;
   /** Removes an object. Missing objects are not an error (idempotent purge). */
   deleteObject(bucket: string, key: string): Promise<void>;
+  /** Server-side write of content the server itself fetched (never client bytes). */
+  putObject(bucket: string, key: string, bytes: Uint8Array, contentType: string): Promise<void>;
+  /** Server-side read of a whole (small) object. */
+  readObject(bucket: string, key: string): Promise<Uint8Array>;
 }
 
 /** Private bucket for standalone correction clips. Not created by this code. */
@@ -91,4 +95,28 @@ export const MAX_LESSON_MATERIAL_PAGE_BYTES = 3 * 1024 * 1024;
 
 export function newLessonMaterialPageObjectKey(): string {
   return newObjectKey("material-pages");
+}
+
+/**
+ * Qur'an stage Q1 (A168): the colour font of each Mus-haf page, copied from Quran Foundation by
+ * the sync (their terms allow caching fonts, with credit). Served only through our font route, so
+ * no reader's page view reaches a third party.
+ */
+export const QURAN_FONT_BUCKET = "quran-fonts";
+export const QURAN_FONT_MIME_TYPE = "font/woff2";
+/** One page font is about 100 KB; 2 MiB is the ceiling (same value in the DB CHECK and the bucket). */
+export const MAX_QURAN_FONT_BYTES = 2 * 1024 * 1024;
+
+export function newQuranFontObjectKey(): string {
+  return newObjectKey("quran-fonts");
+}
+
+/** Qur'an stage Q1: audio pieces the Super Admin uploads for a reciter (A165). */
+export const QURAN_AUDIO_BUCKET = "quran-audio";
+export const QURAN_AUDIO_MIME_TYPES = ["audio/mpeg", "audio/mp4"] as const;
+/** One piece (an ayah or part of one): 2 MiB (same value in the DB CHECK and the bucket). */
+export const MAX_QURAN_AUDIO_BYTES = 2 * 1024 * 1024;
+
+export function newQuranAudioObjectKey(): string {
+  return newObjectKey("quran-audio");
 }

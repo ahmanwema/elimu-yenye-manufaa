@@ -6,6 +6,19 @@ This file is the entry point for any AI assistant or engineer working on this re
 
 Elimu Yenye Manufaa is a multi-teacher, multi-institution online Islamic education platform (Qur'an, Tajwid, Hifdh, Hadith, Aqidah, Fiqh, Tafsir, Arabic language). Independent teachers and Markaz (institutions) run classes; students self-register and join via invitation links. See [docs/README.md](docs/README.md) for the full documentation map.
 
+**Status as of 2026-12-08 (QUR'AN Q1; DEV at 32):** stage Q1 of the Qur'an darsa (A165–A169) is built and **applied to DEV**, not yet committed, pushed or deployed. It includes:
+- Quran Foundation Content Sync of the text and the Madina tajwid mushaf (QCF V4, 604 pages; the fonts are copied into the private `quran-fonts` bucket);
+- a **juz sign-off gate**: only the Super Admin sees a juz until the Super Admin has checked it against the print; the gate is checksum-pinned and computed on read;
+- reciters, either uploaded pieces or a Quran Foundation recitation cut by word timings, and private self-study;
+- a daily Vercel Cron sync (`CRON_SECRET`).
+
+Migration 32 holds 13 server-only tables; `compare-schema.mjs` reports **"No differences"** (52 tables). The first full sync ran on DEV. No juz is signed yet, so students see nothing until the owner signs one. Three properties to keep:
+- Never order a line's words by the synced `position_in_line` (wrong on 2,376 lines); use reading order.
+- Never store or send Quran Foundation audio to browsers directly; it is relayed.
+- Never modify the Qur'an text.
+
+Details: [docs/features/quran-q1-plan.md §10](docs/features/quran-q1-plan.md).
+
 **Status as of 2026-11-22 (PASSWORD AUTH; DEV at 25):** anyone holding a join link now **registers with
 their own password** and is signed in immediately — the link is the authorization and nothing is emailed,
 at registration or at any later sign-in (A148–A151). This **supersedes the "passwords are not the primary
@@ -85,6 +98,7 @@ links do not, because `/auth/confirm` verifies the token hash server-side.
 | Roles & permissions | [docs/system/roles-permissions.md](docs/system/roles-permissions.md) |
 | Design system | [docs/system/design-system.md](docs/system/design-system.md) |
 | Live Class (first feature) | [docs/features/live-class.md](docs/features/live-class.md) (implemented foundation: last section) |
+| Qur'an darsa | [docs/features/quran.md](docs/features/quran.md); stage Q1 as built: [docs/features/quran-q1-plan.md](docs/features/quran-q1-plan.md) §10 |
 | Roadmap | [docs/roadmap/phases.md](docs/roadmap/phases.md) |
 | Open questions | [docs/roadmap/open-questions.md](docs/roadmap/open-questions.md) |
 | Decisions log | [DECISIONS.md](DECISIONS.md) |

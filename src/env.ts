@@ -91,3 +91,45 @@ export function isLiveKitConfigured(): boolean {
     return false;
   }
 }
+
+// Quran Foundation Content API (Qur'an darsa stage Q1, A168). Server-only: the client secret
+// signs nothing a browser sees; every call goes from our server (their Developer Terms forbid a
+// secret in a browser). QURAN_FOUNDATION_ENV picks their pre-live or production service.
+const quranFoundationSchema = z.object({
+  QURAN_FOUNDATION_CLIENT_ID: z.string().trim().min(1),
+  QURAN_FOUNDATION_CLIENT_SECRET: z.string().trim().min(16, "is too short"),
+  QURAN_FOUNDATION_ENV: z.enum(["production", "prelive"]).default("production"),
+});
+
+export type QuranFoundationEnv = z.infer<typeof quranFoundationSchema>;
+
+export function getQuranFoundationEnv(): QuranFoundationEnv {
+  const prelive = process.env.QURAN_FOUNDATION_ENV === "prelive";
+  return parse(
+    quranFoundationSchema,
+    {
+      QURAN_FOUNDATION_CLIENT_ID: prelive ? process.env.QURAN_FOUNDATION_PRELIVE_CLIENT_ID : process.env.QURAN_FOUNDATION_CLIENT_ID,
+      QURAN_FOUNDATION_CLIENT_SECRET: prelive ? process.env.QURAN_FOUNDATION_PRELIVE_CLIENT_SECRET : process.env.QURAN_FOUNDATION_CLIENT_SECRET,
+      QURAN_FOUNDATION_ENV: process.env.QURAN_FOUNDATION_ENV || undefined,
+    },
+    "Quran Foundation (server)",
+  );
+}
+
+export function isQuranFoundationConfigured(): boolean {
+  try {
+    getQuranFoundationEnv();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shared secret of scheduled jobs (Vercel Cron sends it as "Authorization: Bearer <secret>").
+ * Unset or short means every job request is refused.
+ */
+export function getCronSecret(): string | null {
+  const v = process.env.CRON_SECRET?.trim();
+  return v && v.length >= 32 ? v : null;
+}

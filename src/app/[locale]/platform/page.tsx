@@ -72,6 +72,12 @@ async function PlatformBody() {
       </div>
       <SectionTabs label={dict.common.onThisPage} />
 
+      <p>
+        <a className="button button-secondary" href={`/${locale}/platform/quran`}>
+          📖 {dict.quranAdmin.link}
+        </a>
+      </p>
+
       <section className="card" aria-labelledby="create-markaz">
         <h2 id="create-markaz">{dict.platform.createHeading}</h2>
         <p className="muted">{dict.platform.createNote}</p>

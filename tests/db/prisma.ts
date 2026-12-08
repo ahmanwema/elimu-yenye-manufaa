@@ -95,4 +95,15 @@ export class FakeStorage implements ObjectStorage {
     this.deleted.push(`${bucket}/${key}`);
     this.objects.delete(`${bucket}/${key}`);
   }
+  /** Content types of server-side writes, by "bucket/key". */
+  readonly contentTypes = new Map<string, string>();
+  async putObject(bucket: string, key: string, bytes: Uint8Array, contentType: string) {
+    this.objects.set(`${bucket}/${key}`, bytes);
+    this.contentTypes.set(`${bucket}/${key}`, contentType);
+  }
+  async readObject(bucket: string, key: string) {
+    const bytes = this.objects.get(`${bucket}/${key}`);
+    if (!bytes) throw new Error("no such object");
+    return bytes;
+  }
 }

@@ -48,5 +48,14 @@ export function createSupabaseObjectStorage(): ObjectStorage {
       const { error } = await client.storage.from(bucket).remove([key]);
       if (error) throw new Error("Storage: could not delete object");
     },
+    async putObject(bucket, key, bytes, contentType) {
+      const { error } = await client.storage.from(bucket).upload(key, bytes, { contentType, upsert: false });
+      if (error) throw new Error("Storage: could not store object");
+    },
+    async readObject(bucket, key) {
+      const { data, error } = await client.storage.from(bucket).download(key);
+      if (error || !data) throw new Error("Storage: could not read object");
+      return new Uint8Array(await data.arrayBuffer());
+    },
   };
 }

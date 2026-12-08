@@ -90,7 +90,11 @@ describe("dictionaries", () => {
     const same = (l: "sw" | "ar") => flatten(DICTIONARIES[l]).filter(([k, v]) => v === en[k]).map(([k]) => k);
     // Only proper names / language names may be identical, and "Live", the owner's own word for
     // the live-lessons page in Kiswahili (2026-11-29).
-    const allowed = ["meta.title", "home.title", "languages.sw", "languages.en", "languages.ar", "markaz.title", "nav.items.markaz", "nav.items.live", "live.hub.title"];
+    // Also "Quran Foundation" (an organisation's name) and the piece editor's ▶ ‹ › symbol buttons.
+    const allowed = [
+      "meta.title", "home.title", "languages.sw", "languages.en", "languages.ar", "markaz.title", "nav.items.markaz", "nav.items.live", "live.hub.title",
+      "quranAdmin.reciters.kindQf", "quranAdmin.pieces.play", "quranAdmin.pieces.prevPage", "quranAdmin.pieces.nextPage",
+    ];
     expect(same("sw").filter((k) => !allowed.includes(k))).toEqual([]);
     expect(same("ar").filter((k) => !allowed.includes(k))).toEqual([]);
   });

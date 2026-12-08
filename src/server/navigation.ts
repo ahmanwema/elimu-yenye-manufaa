@@ -2,6 +2,7 @@ import type { Locale } from "@/i18n/config";
 import type { NavItem } from "@/lib/navigation";
 import { canVerifyPayment } from "@/server/authz/live-class";
 import { hasActiveRole, type Actor } from "@/server/authz/policy";
+import { canReadQuran } from "@/server/authz/quran";
 
 // Role-aware app navigation (A153). Pure: takes the Actor, returns links. Showing a link is
 // convenience only — every page still performs its own server-side authorization, so a
@@ -29,6 +30,10 @@ export function buildNav(actor: Actor | null, locale: Locale, preferredTenant?: 
   if (actor.memberships.some((m) => m.status === "ACTIVE" && (m.role === "STUDENT" || m.role === "TEACHER" || m.role === "MARKAZ_ADMIN"))) {
     items.push({ key: "live", href: `${base}/live` });
   }
+
+  // "Qur'an" (stage Q1, A165): the platform-wide Mus-haf and self-study, for anyone with an ACTIVE
+  // role in a Markaz and for the Super Admin (canReadQuran).
+  if (canReadQuran(actor)) items.push({ key: "quran", href: `${base}/quran` });
 
   // A person in several Markaz: the one in the URL when given (buildNavByTenant), else the first.
   const staffTenant = firstActiveTenant(

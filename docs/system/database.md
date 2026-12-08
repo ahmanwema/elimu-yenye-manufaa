@@ -177,3 +177,22 @@ Seat rule (A133) is enforced in the service: only ACTIVE/GRACE count toward `enr
 ## 17. Finance Officer role (2026-10-19, migrations 20261019000400 / 20261019000500, LOCAL ONLY)
 
 `TenantRole` + **FINANCE_OFFICER** (additive enum value). Hand-written: CHECK `grant_not_payment_verify` on `tenant_permission_grants` (NOT VALID — the legacy `PAYMENT_VERIFY` value can never be granted; no row exists on DEV); `app.is_tenant_member` re-created with FINANCE_OFFICER so finance staff can read their own Markaz row. No other RLS policy names the role, so it unlocks no student, class or media data. No row is changed.
+
+## 18. Qur'an darsa, stage Q1 (2026-12-08, migration 20261208000100_quran_q1, applied to DEV)
+
+The migration is ADDITIVE and adds 13 tables. All are **server-only**: RLS is enabled with no policy, and `anon` and `authenticated` are revoked.
+
+| Group | Tables | Holds |
+|---|---|---|
+| Synced copy (Quran Foundation Content Sync) | `quran_chapters`, `quran_verses`, `quran_words`, `quran_mushaf_pages`, `quran_mushaf_words`, `quran_recitation_files`, `quran_recitation_timings` | Primary keys are Quran Foundation's ids, so a `ROW_UPDATE` or `ROW_DELETE` addresses one row. `quran_sync_states` holds one token per resource and a `_lock` row (6-minute lease). |
+| Our records | `quran_page_assets` | Per page: juz range, layout sha256, and the font's object key, sha256, size and ETag. |
+| | `quran_juz_signoffs` | `page_hashes` pins every page of the juz. A partial unique index allows one active sign-off per juz. |
+| | `quran_reciters` | A CHECK ties `source` to `qf_recitation_id`. |
+| | `quran_audio_pieces` | Ordinal unique per reciter and surah; CHECKs require end ≥ start and a forward time window. |
+| | `quran_study_positions` | One row per person, reciter and surah. |
+
+Storage buckets, both private with a 2 MiB limit:
+- `quran-fonts`: font/woff2;
+- `quran-audio`: audio/mpeg or audio/mp4.
+
+Do not order `quran_mushaf_words` within a line by `position_in_line`: the source is wrong on 2,376 lines (see [../features/quran-q1-plan.md §10](../features/quran-q1-plan.md)).

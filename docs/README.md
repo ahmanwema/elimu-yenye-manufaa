@@ -18,6 +18,8 @@ Status tags used throughout: `APPROVED`, `PROPOSED`, `OPEN QUESTION`, `DEFERRED`
 ## Features
 
 - [features/live-class.md](features/live-class.md) — **first implementation priority**
+- [features/quran.md](features/quran.md) — Qur'an darsa: live with private marks, self-study with a reciter, recordings for a Qur'an teacher (A165, design PROPOSED)
+- [features/quran-q1-plan.md](features/quran-q1-plan.md) — stage Q1 plan: synced tajwid Mus-haf, reader, self-study (PROPOSED)
 - [features/auth-onboarding.md](features/auth-onboarding.md) — email OTP / magic link, invite-first onboarding (implemented 2026-10-13)
 - [features/whiteboard.md](features/whiteboard.md)
 - [features/pdf-annotations.md](features/pdf-annotations.md)

@@ -20,11 +20,12 @@ describe("buildNav — what each role sees", () => {
     expect(buildNav(null, "sw")).toEqual([]);
   });
 
-  it("a student sees home, live lessons, their classes and account", () => {
+  it("a student sees home, live lessons, the Qur'an, their classes and account", () => {
     const nav = buildNav(actor([{ tenantId: T1, role: "STUDENT", status: "ACTIVE" }]), "sw");
-    expect(keys(nav)).toEqual(["home", "live", "classes", "account"]);
+    expect(keys(nav)).toEqual(["home", "live", "quran", "classes", "account"]);
     expect(nav[1].href).toBe("/sw/live");
-    expect(nav[2].href).toBe(`/sw/markaz/${T1}/classes`);
+    expect(nav[2].href).toBe("/sw/quran");
+    expect(nav[3].href).toBe(`/sw/markaz/${T1}/classes`);
   });
 
   it("a parent (no Markaz role) sees home and account only", () => {
@@ -44,24 +45,24 @@ describe("buildNav — what each role sees", () => {
 
   it("a teacher sees their Markaz and classes, but not payments", () => {
     const nav = buildNav(actor([{ tenantId: T1, role: "TEACHER", status: "ACTIVE" }]), "en");
-    expect(keys(nav)).toEqual(["home", "live", "markaz", "classes", "account"]);
+    expect(keys(nav)).toEqual(["home", "live", "quran", "markaz", "classes", "account"]);
     expect(nav.find((i) => i.key === "classes")?.href).toBe(`/en/markaz/${T1}/classes`);
   });
 
   it("a Markaz Admin also sees payments", () => {
     const nav = buildNav(actor([{ tenantId: T1, role: "MARKAZ_ADMIN", status: "ACTIVE" }]), "sw");
-    expect(keys(nav)).toEqual(["home", "live", "markaz", "classes", "payments", "account"]);
+    expect(keys(nav)).toEqual(["home", "live", "quran", "markaz", "classes", "payments", "account"]);
     expect(nav.find((i) => i.key === "payments")?.href).toBe(`/sw/markaz/${T1}/finance`);
   });
 
   it("a Finance Officer sees payments but no Markaz or classes", () => {
     const nav = buildNav(actor([{ tenantId: T2, role: "FINANCE_OFFICER", status: "ACTIVE" }]), "ar");
-    expect(keys(nav)).toEqual(["home", "payments", "account"]);
-    expect(nav[1].href).toBe(`/ar/markaz/${T2}/finance`);
+    expect(keys(nav)).toEqual(["home", "quran", "payments", "account"]);
+    expect(nav[2].href).toBe(`/ar/markaz/${T2}/finance`);
   });
 
-  it("a Super Admin sees the platform page", () => {
-    expect(keys(buildNav(actor([], true), "sw"))).toEqual(["home", "platform", "account"]);
+  it("a Super Admin sees the Qur'an and the platform page", () => {
+    expect(keys(buildNav(actor([], true), "sw"))).toEqual(["home", "quran", "platform", "account"]);
   });
 
   it("an ENDED membership shows nothing for that Markaz", () => {
@@ -90,14 +91,14 @@ describe("buildNav — what each role sees", () => {
 
 describe("bottomNav — the phone bar", () => {
   it("keeps everything when it fits", () => {
-    const nav = buildNav(actor([{ tenantId: T1, role: "TEACHER", status: "ACTIVE" }]), "sw");
+    const nav = buildNav(actor([{ tenantId: T1, role: "STUDENT", status: "ACTIVE" }]), "sw");
     expect(nav).toHaveLength(BOTTOM_NAV_MAX);
     expect(bottomNav(nav)).toEqual(nav);
   });
 
   it("never exceeds the limit, drops home first and keeps account last", () => {
     const nav = buildNav(actor([{ tenantId: T1, role: "MARKAZ_ADMIN", status: "ACTIVE" }], true), "sw");
-    expect(nav).toHaveLength(7);
+    expect(nav).toHaveLength(8);
     const bar = bottomNav(nav);
     expect(keys(bar)).toContain("live");
     expect(bar.length).toBeLessThanOrEqual(BOTTOM_NAV_MAX);

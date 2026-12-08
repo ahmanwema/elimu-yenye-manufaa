@@ -991,3 +991,47 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   the footer are unchanged.
 - Tests: +2 (navigation, tenants). Browser check on the local build against DEV: teacher and student see "Home
   Madrasa"; signed out sees "Elimu Yenye Manufaa".
+
+## 2026-12-08 — Qur'an darsa stage Q1: content, juz gate, reciters, self-study (A165–A169)
+
+- **Owner input (2026-12-08):**
+  - answers A, B and C to the Q1 plan (A169): a Quran Foundation reciter as well as uploaded pieces; students see a juz only after the Super Admin has checked it against the printed Mus-haf; open registration is a separate stage after Q1;
+  - five authorizations: Q1 code and migration 32 locally with tests; the DEV apply and two private buckets; the Quran Foundation keys in Vercel and a deploy; a scheduled sync; one local commit;
+  - a push, which is what deploys, is confirmed with the owner after the secrets scan.
+- **Built locally.** Details and paths are in [docs/features/quran-q1-plan.md §10](docs/features/quran-q1-plan.md).
+  - Migration 32 (ADDITIVE): 13 server-only Qur'an tables.
+  - Content Sync of `quran_core:1` and `mushafs:19`. The token is stored only after a complete run, and a run that fails keeps the old copy. Page fonts are copied into our private `quran-fonts` bucket and rechecked weekly by ETag.
+  - The checksum-pinned juz sign-off gate is computed on every read, so a changed page closes its juz at once.
+  - The Mus-haf reader: 604 pages, colour fonts, headings and the bismillah, zoom.
+  - Reciters of both kinds, with contiguous pieces from word to word. Self-study: play, wait, repeat, next, and a private resume point.
+  - Audio: uploaded pieces through 120-second signed URLs; Quran Foundation recitations relayed by our server, so no browser contacts a third party.
+  - Super Admin pages at `/platform/quran`, "Qur'ani" in the navigation, and sw/en/ar strings.
+  - `vercel.json` runs `/api/cron/quran-sync` daily at 02:15 UTC (Bearer `CRON_SECRET`).
+- **Found on the real data, and fixed.**
+  - Quran Foundation's `position_in_line` is wrong on 2,376 of the mushaf's lines; on page 604, the first word of 112:4 was drawn last. Words are now ordered by reading order, which matches `position_in_page` on all 604 pages.
+  - The layout checksum now orders rows totally, so repeated positions cannot close a juz for no change.
+  - The study card no longer covers the page when no reciter exists; it is sticky only while studying.
+  - A page now reads only the pages of its own juz for the gate, not all 604, and its queries run in parallel.
+- **Tests.** Five new files with 89 tests; **1,050/1,050 in 61 files**, plus lint, typecheck and build. Secrets scan of the 375 files to commit: 0 matches. The new files cover:
+  - layout rules;
+  - RLS and constraints for the 13 tables;
+  - sync, with a scripted Quran Foundation;
+  - the juz gate by role;
+  - reciters, pieces, uploads, self-study and audio permissions.
+  
+  The i18n allow-list gained "Quran Foundation" and three symbol buttons.
+- **DEV (`jahyvgzqxqldaatitfvz`).**
+  - Read-only preflight: 31 migrations applied before this; migration 32 then applied with `prisma migrate deploy`.
+  - Buckets `quran-fonts` and `quran-audio` created: private, 2 MiB.
+  - `compare-schema.mjs`: **No differences** (52 tables / 557 columns / 261 constraints / 161 indexes / 36 enums / 14 policies / 14 functions / 8 triggers / 104 grants).
+  - First sync through the cron route of a local build: text and layout about 300 s, then 604 fonts (about 51 MB) in 241 s; a run with no changes takes about 23 s.
+  - Data: 114 surahs, 6,236 ayahs, 83,665 words, 604 pages, 4 of them in two juz.
+  - Layout checksums were recomputed once after the ordering fix (227 pages). No juz is signed and no reciter exists yet.
+  - `CRON_SECRET` is in `.env.local`; it was never printed.
+- **Browser check** (headless Chrome against the local build and DEV, as Super Admin): pages 1, 2, 3, 50, 582, 600 and 604 drawn, no third-party request, and the cron route refuses a missing or wrong secret.
+- **Waiting on the owner:**
+  - the juz sign-off against the print;
+  - the first reciter;
+  - a student session on a real phone;
+  - the Quran Foundation keys and `CRON_SECRET` in Vercel;
+  - push and deploy, after the secrets scan.

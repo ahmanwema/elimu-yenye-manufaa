@@ -1971,3 +1971,264 @@ button.board-thumb {
 .replay-scrub {
   inline-size: 100%;
 }
+
+/* --- Qur'an, stage Q1 (A165–A169) ------------------------------------------------------------
+   The Mus-haf page is drawn on paper in both themes: the tajwid colour fonts (COLRv1) are made
+   for a light page. Font size follows the sheet's width (container units), so a line always fills
+   the width as in the print; zoom scales the sheet and the page scrolls sideways. */
+.quran-index .quran-surah-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--space-2);
+}
+.quran-surah {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  text-decoration: none;
+  color: inherit;
+}
+.quran-surah.is-closed,
+.quran-juz.is-closed {
+  opacity: 0.6;
+}
+.quran-surah-no {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 50%;
+  background: var(--surface-sunken);
+  font-variant-numeric: tabular-nums;
+}
+.quran-surah-names {
+  display: grid;
+}
+.quran-surah-ar {
+  font-family: var(--font-arabic);
+  font-size: 1.25rem;
+}
+.quran-juz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--space-2);
+}
+.quran-juz {
+  display: block;
+  margin: 0;
+  text-align: center;
+  text-decoration: none;
+  color: inherit;
+}
+.quran-continue {
+  display: grid;
+  gap: var(--space-2);
+}
+.quran-continue .card {
+  display: block;
+  margin: 0;
+  text-decoration: none;
+  color: inherit;
+}
+.quran-credit {
+  font-size: 0.85rem;
+  margin-block-start: var(--space-4);
+}
+.quran-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+.quran-goto {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.quran-goto input {
+  inline-size: 4.5rem;
+}
+.quran-zoom {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+.quran-meta {
+  margin-block: 0 var(--space-2);
+}
+.quran-scroll {
+  overflow-x: auto;
+  margin-block-end: var(--space-4);
+}
+.quran-scroll.is-loading {
+  opacity: 0.6;
+}
+.mushaf {
+  --mushaf-zoom: 1;
+  inline-size: calc(min(100%, 40rem) * var(--mushaf-zoom));
+  min-inline-size: 18rem;
+  margin-inline: auto;
+  container-type: inline-size;
+  color: #1a1a1a;
+}
+.mushaf-sheet {
+  background: #fffdf5;
+  border: 1px solid #e0d6b8;
+  border-radius: var(--radius);
+  padding: 4cqi 3.5cqi;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.mushaf-loading .mushaf-sheet {
+  visibility: hidden;
+}
+.mushaf-line {
+  font-size: 5.7cqi;
+  line-height: 1.95;
+  white-space: nowrap;
+  text-align: justify;
+  text-align-last: justify;
+  direction: rtl;
+}
+.mushaf-short .mushaf-line {
+  text-align: center;
+  text-align-last: center;
+}
+.mushaf-short .mushaf-sheet {
+  padding-block: 12cqi;
+}
+.mushaf-blank {
+  block-size: calc(5.7cqi * 1.95);
+}
+.mushaf-bismillah {
+  text-align: center;
+  text-align-last: center;
+}
+.mushaf-surah {
+  display: grid;
+  place-items: center;
+  block-size: calc(5.7cqi * 1.95);
+  margin-block: 0;
+  border: 2px double #b08d3c;
+  border-radius: 0.4rem;
+  background: linear-gradient(#f6edd2, #efe2bb);
+  font-family: var(--font-arabic);
+  font-size: 4.4cqi;
+  font-weight: 700;
+  color: #5b4614;
+}
+.mushaf-word {
+  border-radius: 0.2em;
+  transition: background-color 0.15s;
+}
+.mushaf-word.is-current {
+  background: rgb(255 214 102 / 0.55);
+}
+.mushaf-word.is-selected {
+  outline: 2px solid #b03a2e;
+}
+button.mushaf-word {
+  all: unset;
+  cursor: pointer;
+  border-radius: 0.2em;
+}
+button.mushaf-word.is-current {
+  background: rgb(255 214 102 / 0.55);
+}
+button.mushaf-word:hover,
+button.mushaf-word:focus-visible {
+  background: rgb(120 170 255 / 0.3);
+}
+.mushaf-number {
+  text-align: center;
+  margin-block: var(--space-1) 0;
+  font-family: var(--font-arabic);
+  color: var(--text-secondary);
+}
+/* Sticky only while studying (the play bar stays in reach); otherwise it would cover the page. */
+.quran-study {
+  margin-block-start: var(--space-4);
+}
+.quran-study.is-active {
+  position: sticky;
+  inset-block-end: calc(var(--bottom-nav-height, 0px) + var(--space-2));
+  z-index: 2;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+}
+.quran-study-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+.quran-study-pick select {
+  max-inline-size: 18rem;
+}
+.quran-study-title {
+  margin: 0;
+}
+.quran-piece-text {
+  font-family: var(--font-arabic);
+  font-size: 1.35rem;
+  line-height: 2;
+  margin-block: var(--space-1);
+}
+.quran-study-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.quran-admin .quran-juz-review,
+.quran-admin .quran-reciters {
+  display: grid;
+  gap: var(--space-2);
+}
+.quran-juz-row,
+.quran-reciter-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+.quran-juz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.quran-juz-actions .form,
+.quran-juz-actions .message {
+  margin: 0;
+}
+.quran-resources li {
+  margin-block: var(--space-1);
+}
+.quran-editor-layout {
+  display: grid;
+  gap: var(--space-4);
+}
+@media (min-width: 960px) {
+  .quran-editor-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  }
+}
+.quran-piece-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.quran-piece-list .card {
+  margin: 0;
+}
+.quran-piece-range {
+  all: unset;
+  cursor: pointer;
+  font-weight: 600;
+}
+.quran-piece-list textarea {
+  inline-size: 100%;
+  font-family: var(--font-arabic);
+}

@@ -161,6 +161,25 @@ describe("server action surface", () => {
       "sessionMaterialsAction",
       "boardMaterialPagesAction",
     ],
+    // Qur'an darsa stage Q1 (A165–A169). The sync's job entry point (runQuranSync with no actor)
+    // is reachable only through the secret-protected cron route, NEVER as an action.
+    "quran.ts": [
+      "quranPageAction",
+      "studyChapterAction",
+      "recordStudyPositionAction",
+      "syncQuranNowAction",
+      "signOffJuzAction",
+      "revokeJuzSignoffAction",
+      "createReciterAction",
+      "setReciterActiveAction",
+      "pieceEditorAction",
+      "addPieceAction",
+      "fillPiecesPerAyahAction",
+      "removeLastPieceAction",
+      "updatePieceTextAction",
+      "reservePieceUploadAction",
+      "finishPieceUploadAction",
+    ],
   };
 
   it.each(readdirSync(dir).filter((f) => readFileSync(join(dir, f), "utf8").startsWith('"use server"')))(

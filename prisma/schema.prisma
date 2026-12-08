@@ -45,6 +45,10 @@ model Profile {
   joinLinksCreated             JoinLink[]                      @relation("JoinLinkCreator")
   joinLinksRevoked             JoinLink[]                      @relation("JoinLinkRevoker")
   joinLinkUses                 JoinLinkUse[]
+  quranJuzSignoffs             QuranJuzSignoff[]
+  quranRecitersCreated         QuranReciter[]
+  quranPiecesCreated           QuranAudioPiece[]
+  quranStudyPositions          QuranStudyPosition[]
 
   @@map("profiles")
 }
@@ -825,6 +829,12 @@ enum AuditAction {
   JOIN_LINK_CREATED
   JOIN_LINK_REVOKED
   JOIN_LINK_REDEEMED
+  // Qur'an darsa, stage Q1 (2026-12-08)
+  QURAN_SYNC_RUN
+  QURAN_JUZ_SIGNED_OFF
+  QURAN_JUZ_SIGNOFF_REVOKED
+  QURAN_RECITER_SAVED
+  QURAN_PIECES_CHANGED
 }
 
 enum AuditTargetType {
@@ -846,6 +856,10 @@ enum AuditTargetType {
   ATTENDANCE_RECORD
   // Self-service onboarding (2026-11-22)
   JOIN_LINK
+  // Qur'an darsa, stage Q1 (2026-12-08)
+  QURAN_SYNC_STATE
+  QURAN_JUZ_SIGNOFF
+  QURAN_RECITER
 }
 
 /// Append-only (UPDATE/DELETE refused by a trigger). Never holds signed URLs, object keys
@@ -1513,4 +1527,236 @@ model JoinLinkUse {
   @@unique([joinLinkId, profileId])
   @@index([tenantId, usedAt])
   @@map("join_link_uses")
+}
+
+// --- Qur'an darsa, stage Q1 (A165–A169, docs/features/quran-q1-plan.md) ------------------------
+//
+// Platform-wide content, not per Markaz. The Quran Foundation tables below are a COPY kept by
+// Content Sync (their Developer Terms: content kept longer than a week only through sync, the
+// text never modified). Their ids are Quran Foundation's own ids, so a synced row is replaced
+// whole. They carry no foreign keys between them: one resource may be reloaded without the others.
+// Every table is server-only (no Data API grants); students reach the content through
+// src/server/services/quran.ts, which applies the juz sign-off gate.
+
+/// Content Sync state of one Quran Foundation resource ("quran_core:1", "mushafs:19",
+/// "chapter_recitations:7").
+model QuranSyncState {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resource      String    @unique
+  /// Opaque token from the last COMPLETE run; null until the first bootstrap finished.
+  syncToken     String?   @map("sync_token")
+  syncSequence  Int?      @map("sync_sequence")
+  lastAttemptAt DateTime? @map("last_attempt_at") @db.Timestamptz(6)
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(6)
+  /// Short error code of the last failed run (never a secret or a response body).
+  lastError     String?   @map("last_error")
+
+  @@map("quran_sync_states")
+}
+
+/// quran_core: the 114 surahs.
+model QuranChapter {
+  id              Int     @id
+  nameArabic      String  @map("name_arabic")
+  nameSimple      String  @map("name_simple")
+  bismillahPre    Boolean @map("bismillah_pre")
+  versesCount     Int     @map("verses_count")
+  revelationPlace String  @map("revelation_place")
+
+  @@map("quran_chapters")
+}
+
+/// quran_core: the 6,236 ayahs.
+model QuranVerse {
+  id          Int    @id
+  chapterId   Int    @map("chapter_id")
+  verseNumber Int    @map("verse_number")
+  verseKey    String @unique @map("verse_key")
+  textUthmani String @map("text_uthmani")
+  juzNumber   Int    @map("juz_number")
+  hizbNumber  Int    @map("hizb_number")
+
+  @@unique([chapterId, verseNumber])
+  @@map("quran_verses")
+}
+
+/// quran_core: every word of every ayah (and the ayah-end marker, charType "end").
+model QuranWord {
+  id          Int    @id
+  verseId     Int    @map("verse_id")
+  chapterId   Int    @map("chapter_id")
+  verseKey    String @map("verse_key")
+  position    Int
+  charType    String @map("char_type")
+  /// Uthmani text with Quran Foundation's tajwid markup (<rule class=...>), as received.
+  textTajweed String @map("text_tajweed")
+
+  @@unique([verseKey, position])
+  @@index([verseId])
+  @@map("quran_words")
+}
+
+/// mushafs:19: the 604 pages of the Madina 15-line tajwid mushaf.
+model QuranMushafPage {
+  id           Int @id
+  pageNumber   Int @unique @map("page_number")
+  firstVerseId Int @map("first_verse_id")
+  lastVerseId  Int @map("last_verse_id")
+  firstWordId  Int @map("first_word_id")
+  lastWordId   Int @map("last_word_id")
+
+  @@map("quran_mushaf_pages")
+}
+
+/// mushafs:19: where each word sits (page, line, place on the line) and its glyph code for the
+/// page's colour font.
+model QuranMushafWord {
+  id              Int    @id
+  wordId          Int    @map("word_id")
+  verseId         Int    @map("verse_id")
+  pageNumber      Int    @map("page_number")
+  lineNumber      Int    @map("line_number")
+  positionInLine  Int    @map("position_in_line")
+  positionInVerse Int    @map("position_in_verse")
+  charType        String @map("char_type")
+  glyph           String
+
+  @@index([pageNumber, lineNumber, positionInLine])
+  @@index([wordId])
+  @@map("quran_mushaf_words")
+}
+
+/// Our own record per page: the stored copy of its colour font, the checksum of its layout, and
+/// which juz it belongs to. `fontSha256` + `layoutSha256` are what a juz sign-off pins.
+model QuranPageAsset {
+  pageNumber    Int       @id @map("page_number")
+  juzFirst      Int?      @map("juz_first")
+  juzLast       Int?      @map("juz_last")
+  layoutSha256  String?   @map("layout_sha256")
+  fontObjectKey String?   @unique @map("font_object_key")
+  fontSha256    String?   @map("font_sha256")
+  fontByteSize  Int?      @map("font_byte_size")
+  fontEtag      String?   @map("font_etag")
+  fontFetchedAt DateTime? @map("font_fetched_at") @db.Timestamptz(6)
+  fontCheckedAt DateTime? @map("font_checked_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([juzFirst, juzLast])
+  @@map("quran_page_assets")
+}
+
+/// The Super Admin compared a juz with the printed Mus-haf (A37, A169 B). `pageHashes` pins every
+/// page of the juz as it was checked; a page that changed since closes the juz again.
+model QuranJuzSignoff {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  juzNumber  Int       @map("juz_number")
+  signedById String    @map("signed_by_id") @db.Uuid
+  signedAt   DateTime  @default(now()) @map("signed_at") @db.Timestamptz(6)
+  note       String?
+  /// { "582": "<fontSha256>:<layoutSha256>", ... }
+  pageHashes Json      @map("page_hashes")
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  signedBy Profile @relation(fields: [signedById], references: [id], onDelete: Restrict)
+
+  @@index([juzNumber, signedAt])
+  @@map("quran_juz_signoffs")
+}
+
+/// chapter_recitations:<id>: one audio file per surah of a Quran Foundation reciter.
+model QuranRecitationFile {
+  id           Int    @id
+  recitationId Int    @map("recitation_id")
+  chapterId    Int    @map("chapter_id")
+  audioUrl     String @map("audio_url")
+  durationMs   Int    @map("duration_ms")
+  mimeType     String @map("mime_type")
+
+  @@unique([recitationId, chapterId])
+  @@map("quran_recitation_files")
+}
+
+/// chapter_recitations:<id>: where each ayah (and each word, `segments` = [[position, fromMs,
+/// toMs], ...]) is heard in the surah's file.
+model QuranRecitationTiming {
+  id           Int    @id
+  recitationId Int    @map("recitation_id")
+  chapterId    Int    @map("chapter_id")
+  verseKey     String @map("verse_key")
+  fromMs       Int    @map("from_ms")
+  toMs         Int    @map("to_ms")
+  segments     Json
+
+  @@unique([recitationId, verseKey])
+  @@index([recitationId, chapterId])
+  @@map("quran_recitation_timings")
+}
+
+/// A reciter for self-study: recordings the Super Admin uploads (UPLOAD), or a Quran Foundation
+/// reciter whose surah files are cut by their word timings (QURAN_FOUNDATION, A169 A).
+model QuranReciter {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String
+  source         String
+  /// QURAN_FOUNDATION only: their chapter recitation id.
+  qfRecitationId Int?     @unique @map("qf_recitation_id")
+  /// Where the recordings come from and that their use is permitted.
+  permissionNote String   @map("permission_note")
+  active         Boolean  @default(true)
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy Profile              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  pieces    QuranAudioPiece[]
+  positions QuranStudyPosition[]
+
+  @@map("quran_reciters")
+}
+
+/// One piece a student repeats: from a word to a word of one surah (A165, A166). Pieces of a
+/// surah follow each other with no gap and no overlap, from its first word. The Super Admin types
+/// the text (A166). UPLOAD pieces have their own audio; Quran Foundation pieces a time window.
+model QuranAudioPiece {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reciterId        String    @map("reciter_id") @db.Uuid
+  chapterId        Int       @map("chapter_id")
+  ordinal          Int
+  startVerse       Int       @map("start_verse")
+  startWord        Int       @map("start_word")
+  endVerse         Int       @map("end_verse")
+  endWord          Int       @map("end_word")
+  text             String
+  startMs          Int?      @map("start_ms")
+  endMs            Int?      @map("end_ms")
+  storageObjectKey String?   @unique @map("storage_object_key")
+  mimeType         String?   @map("mime_type")
+  byteSize         Int?      @map("byte_size")
+  finalizedAt      DateTime? @map("finalized_at") @db.Timestamptz(6)
+  createdById      String    @map("created_by_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  reciter   QuranReciter @relation(fields: [reciterId], references: [id], onDelete: Restrict)
+  createdBy Profile      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([reciterId, chapterId, ordinal])
+  @@map("quran_audio_pieces")
+}
+
+/// Where a person stopped in self-study, per reciter and surah. Private to that person.
+model QuranStudyPosition {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  reciterId String   @map("reciter_id") @db.Uuid
+  chapterId Int      @map("chapter_id")
+  ordinal   Int
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  profile Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  reciter QuranReciter @relation(fields: [reciterId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, reciterId, chapterId])
+  @@index([profileId, updatedAt])
+  @@map("quran_study_positions")
 }
