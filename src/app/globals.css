@@ -2249,7 +2249,9 @@ button.mushaf-word:focus-visible {
     grid-template-rows: auto minmax(0, 1fr);
     align-items: baseline;
     column-gap: var(--space-3);
-    padding: var(--space-2) var(--space-4) var(--space-3);
+    /* Centred at the width of every other page (.shell), however wide the screen. */
+    padding-block: var(--space-2) var(--space-3);
+    padding-inline: max(var(--space-4), calc((100vw - var(--rail-width) - var(--content-max)) / 2 + var(--space-4)));
     background: var(--surface-bg);
     overflow: hidden;
   }
@@ -2300,9 +2302,17 @@ button.mushaf-word:focus-visible {
     container-type: size;
     overflow-y: auto;
   }
+  .quran-editor-page {
+    --sheet-w: max(16rem, min(100cqi, 40rem, calc((100cqb - 5.5rem) / 1.76)));
+  }
   .quran-editor-page .mushaf {
-    inline-size: max(16rem, min(100cqi, 40rem, calc((100cqb - 5.5rem) / 1.76)));
+    inline-size: var(--sheet-w);
     min-inline-size: 0;
+  }
+  /* The page buttons line up with the page's edge. */
+  .quran-editor-page .quran-toolbar {
+    inline-size: var(--sheet-w);
+    margin-inline: auto;
   }
   .quran-editor-main > .quran-add-piece {
     grid-area: card;
