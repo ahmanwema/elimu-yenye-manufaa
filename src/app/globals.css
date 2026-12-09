@@ -1688,7 +1688,7 @@ a.start-lesson-button {
   font-size: 1.1rem;
 }
 .start-lesson-sub {
-  color: var(--text-muted, inherit);
+  color: var(--text-secondary);
   font-size: 0.85rem;
 }
 .start-lesson-dialog {
@@ -2144,7 +2144,8 @@ button.board-thumb {
   transition: background-color 0.15s;
 }
 .mushaf-word.is-current {
-  background: rgb(255 214 102 / 0.55);
+  background: rgb(255 196 0 / 0.5);
+  box-shadow: 0 0.12em 0 rgb(214 150 0 / 0.9);
 }
 .mushaf-word.is-selected {
   outline: 2px solid #b03a2e;
@@ -2155,7 +2156,8 @@ button.mushaf-word {
   border-radius: 0.2em;
 }
 button.mushaf-word.is-current {
-  background: rgb(255 214 102 / 0.55);
+  background: rgb(255 196 0 / 0.5);
+  box-shadow: 0 0.12em 0 rgb(214 150 0 / 0.9);
 }
 button.mushaf-word:hover,
 button.mushaf-word:focus-visible {
@@ -2171,11 +2173,87 @@ button.mushaf-word:focus-visible {
 .quran-study {
   margin-block-start: var(--space-4);
 }
-.quran-study.is-active {
+/* Self-study controls: one row of icons that stays at the foot of the screen, over the page. */
+.quran-player {
   position: sticky;
   inset-block-end: calc(var(--bottom-nav-height, 0px) + var(--space-2));
   z-index: 2;
-  box-shadow: 0 2px 10px rgb(0 0 0 / 0.18);
+  margin-block-start: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+}
+.quran-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.quran-player-note {
+  margin: 0 0 var(--space-1);
+  font-size: 0.85rem;
+  text-align: center;
+  color: var(--text-secondary);
+}
+.quran-player-pos {
+  min-inline-size: 3.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.quran-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.quran-icon-button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.quran-icon-button svg.is-filled {
+  fill: currentColor;
+}
+.quran-icon-button.is-primary {
+  inline-size: 3.25rem;
+  block-size: 3.25rem;
+  border-color: transparent;
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+.quran-icon-button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+.quran-icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.quran-icon-button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+@media (max-width: 380px) {
+  .quran-icon-button {
+    inline-size: 2.4rem;
+    block-size: 2.4rem;
+  }
+  .quran-player-pos {
+    min-inline-size: 2.6rem;
+  }
 }
 .quran-study-pick {
   display: flex;
