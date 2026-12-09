@@ -5,6 +5,8 @@ import {
   inPiece,
   isMushafPage,
   linesOnPage,
+  mushafPaletteName,
+  mushafPaletteRule,
   parseVerseKey,
   stripTajweedMarkup,
   unassigned,
@@ -103,5 +105,17 @@ describe("references", () => {
   it("removes the tajwid markup and nothing else", () => {
     expect(stripTajweedMarkup("<rule class=ham_wasl>ٱ</rule>لْحَمْدُ")).toBe("ٱلْحَمْدُ");
     expect(stripTajweedMarkup(" بِسْمِ ")).toBe("بِسْمِ");
+  });
+});
+
+describe("mushaf palette", () => {
+  it("hides only palette entry 14 (waqf frames) on the light palette", () => {
+    const rule = mushafPaletteRule("qpc-apiquranfont7v0123");
+    expect(rule).toBe('@font-palette-values --qpc-apiquranfont7v0123 { font-family: "qpc-apiquranfont7v0123"; base-palette: 0; override-colors: 14 rgb(0 0 0 / 0); }');
+    expect(mushafPaletteName("qpc-apiquranfont7v0123")).toBe("--qpc-apiquranfont7v0123");
+  });
+  it("cannot be broken out of by an odd family name", () => {
+    expect(mushafPaletteRule('x"; } body { color: red')).not.toMatch(/[";]\s*}\s*body/);
+    expect(mushafPaletteName("a b{c}")).toBe("--abc");
   });
 });

@@ -251,3 +251,7 @@ Each one is separate (CLAUDE.md rule 2):
 - a student studying on a real phone.
 
 Page loads from the development machine take 8–15 s, against 16–18 s for existing pages. That is the network to eu-central-1 (230–360 ms per round trip), not Q1.
+
+### 10.1 Waqf frames hidden (2026-12-09, owner's choice)
+
+The QCF V4 page fonts draw a frame or ring, in colour-palette entry 14 only, around the last haraka (or tanwin, or silah) of a word followed by a waqf sign: the part dropped when stopping there. Checked on 20 pages: 82 of 83 framed words carry a waqf sign; waqf words without a frame already end in a sukun. The printed Madina Mus-haf has no such frames, so the owner chose to hide them. `mushafPaletteRule` (`src/lib/quran-layout.ts`) gives each page font an `@font-palette-values` palette: the font's own light palette with entry 14 transparent. Only a colour changes; the glyphs and the Qur'an text do not, and the juz checksums are unaffected (the font bytes are the same).

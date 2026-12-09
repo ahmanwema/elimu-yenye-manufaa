@@ -136,3 +136,21 @@ export function inPiece(ref: WordRef, start: WordRef, end: WordRef): boolean {
 export function stripTajweedMarkup(text: string): string {
   return text.replace(/<\/?rule[^>]*>/g, "").replace(/<\/?tajweed[^>]*>/g, "").replace(/<span[^>]*>.*?<\/span>/g, "").trim();
 }
+
+/**
+ * The QCF V4 page fonts draw, in colour-palette entry 14 alone, a frame or ring around the last
+ * haraka of a word that carries a waqf sign (the haraka dropped when stopping there). The printed
+ * Madina Mus-haf has no such frames, so the owner chose to hide them (2026-12-09): this palette
+ * keeps the font's own light palette and makes entry 14 transparent. Only a colour changes;
+ * the glyphs and the Qur'an text do not.
+ */
+export const MUSHAF_HIDDEN_PALETTE_ENTRY = 14;
+
+export function mushafPaletteName(family: string): string {
+  return `--${family.replace(/[^a-zA-Z0-9-]/g, "")}`;
+}
+
+export function mushafPaletteRule(family: string): string {
+  const safe = family.replace(/[^a-zA-Z0-9-]/g, "");
+  return `@font-palette-values ${mushafPaletteName(safe)} { font-family: "${safe}"; base-palette: 0; override-colors: ${MUSHAF_HIDDEN_PALETTE_ENTRY} rgb(0 0 0 / 0); }`;
+}

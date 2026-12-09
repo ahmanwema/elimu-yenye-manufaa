@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { inPiece, type LayoutWord, type WordRef } from "@/lib/quran-layout";
+import { inPiece, mushafPaletteName, mushafPaletteRule, type LayoutWord, type WordRef } from "@/lib/quran-layout";
 
 // One Mus-haf page drawn from the synced layout (stage Q1, A168): 15 lines, each word a glyph of
-// that page's colour font (Quran Foundation mushaf 19, QCF V4 tajwid, COLRv1). The glyph codes
-// mean nothing without the font, so the page stays hidden until the font is loaded.
+// that page's colour font (Quran Foundation mushaf 19, QCF V4 tajwid; COLR colour layers). The glyph
+// codes mean nothing without the font, so the page stays hidden until the font is loaded. Each font
+// gets a palette that hides the waqf frames (palette entry 14, see mushafPaletteRule).
 
 export type MushafPageData = {
   page: number;
@@ -23,6 +24,22 @@ export type MushafPageData = {
 const familyOf = (url: string) => `qpc-${url.replace(/[^a-zA-Z0-9]/g, "")}`;
 const loaded = new Map<string, Promise<void>>();
 
+/** Adds the font's palette rule once (a <style> the page owns; rules are built from a checked name). */
+function addPalette(family: string) {
+  const id = "mushaf-palettes";
+  let el = document.getElementById(id);
+  if (!el) {
+    el = document.createElement("style");
+    el.id = id;
+    document.head.appendChild(el);
+  }
+  const rule = mushafPaletteRule(family);
+  if (!el.textContent?.includes(rule)) el.textContent = (el.textContent ?? "") + rule + "\n";
+}
+
+/** The font family and its palette, for a line drawn in that font. */
+const fontStyle = (url: string) => ({ fontFamily: familyOf(url), fontPalette: mushafPaletteName(familyOf(url)) });
+
 /** Loads a page font once per address (FontFace API; the address carries the checksum). */
 function useFont(url: string | null): boolean {
   const [ready, setReady] = useState(false);
@@ -33,6 +50,7 @@ function useFont(url: string | null): boolean {
     if (!p) {
       const face = new FontFace(familyOf(url), `url(${url})`, { display: "block" });
       p = face.load().then((f) => {
+        addPalette(familyOf(url));
         document.fonts.add(f);
       });
       p.catch(() => loaded.delete(url));
@@ -91,14 +109,14 @@ export function MushafPage({
           }
           if (l.kind === "bismillah") {
             return (
-              <div key={l.line} className="mushaf-line mushaf-bismillah" style={bismillahReady && data.bismillah ? { fontFamily: familyOf(data.bismillah.fontUrl) } : undefined}>
+              <div key={l.line} className="mushaf-line mushaf-bismillah" style={bismillahReady && data.bismillah ? fontStyle(data.bismillah.fontUrl) : undefined}>
                 {bismillahReady && data.bismillah ? data.bismillah.glyphs.join(" ") : "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"}
               </div>
             );
           }
           if (l.kind === "blank") return <div key={l.line} className="mushaf-line mushaf-blank" />;
           return (
-            <div key={l.line} className="mushaf-line" style={{ fontFamily: familyOf(data.fontUrl) }}>
+            <div key={l.line} className="mushaf-line" style={fontStyle(data.fontUrl)}>
               {l.words.map((w, i) => {
                 const [ch, v] = w.verseKey.split(":").map(Number);
                 const ref = { verse: v, word: w.position };
