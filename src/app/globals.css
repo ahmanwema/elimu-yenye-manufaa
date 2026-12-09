@@ -2085,8 +2085,10 @@ button.board-thumb {
   visibility: hidden;
 }
 .mushaf-line {
-  font-size: 5.7cqi;
-  line-height: 1.95;
+  /* --mushaf-fit (set by MushafPage) shrinks the type of a page whose widest line would not fit;
+     the line height stays, so every page keeps the same 15-line height. */
+  font-size: calc(5.7cqi * var(--mushaf-fit, 1));
+  line-height: calc(5.7cqi * 1.95);
   white-space: nowrap;
   text-align: justify;
   text-align-last: justify;

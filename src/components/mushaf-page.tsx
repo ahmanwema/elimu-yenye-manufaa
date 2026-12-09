@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { inPiece, mushafPaletteName, mushafPaletteRule, type LayoutWord, type WordRef } from "@/lib/quran-layout";
 
 // One Mus-haf page drawn from the synced layout (stage Q1, A168): 15 lines, each word a glyph of
 // that page's colour font (Quran Foundation mushaf 19, QCF V4 tajwid; COLR colour layers). The glyph
 // codes mean nothing without the font, so the page stays hidden until the font is loaded. Each font
 // gets a palette that hides the waqf frames (palette entry 14, see mushafPaletteRule).
+//
+// The glyph widths differ from one page font to the next, so at one fixed size some pages' lines
+// are wider than the sheet. Once the fonts are in, the widest line is measured and the whole page's
+// type is scaled down by that one factor (--mushaf-fit): every line keeps the same size, as in print.
+// All sizes are in container units, so the factor does not depend on the screen width.
 
 export type MushafPageData = {
   page: number;
@@ -92,12 +97,28 @@ export function MushafPage({
 }) {
   const ready = useFont(data.fontUrl);
   const bismillahReady = useFont(data.bismillah?.fontUrl ?? null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    sheet.style.setProperty("--mushaf-fit", "1");
+    if (!ready) return;
+    let widest = 1;
+    for (const line of sheet.querySelectorAll<HTMLElement>(".mushaf-line:not(.mushaf-blank)")) {
+      const room = line.getBoundingClientRect().width;
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const used = range.getBoundingClientRect().width;
+      if (room > 0) widest = Math.max(widest, used / room);
+    }
+    if (widest > 1.001) sheet.style.setProperty("--mushaf-fit", String(Math.floor((1 / widest) * 1000) / 1000));
+  }, [ready, bismillahReady, data]);
   const nameOf = (id: number) => data.chapters.find((c) => c.id === id);
   const short = data.lines.length <= 8;
 
   return (
     <div className={`mushaf${short ? " mushaf-short" : ""}${ready ? "" : " mushaf-loading"}`} style={{ ["--mushaf-zoom" as string]: String(zoom) }} dir="rtl" lang="ar">
-      <div className="mushaf-sheet">
+      <div className="mushaf-sheet" ref={sheetRef}>
         {data.lines.map((l) => {
           if (l.kind === "surah") {
             const c = nameOf(l.chapter);
