@@ -2068,7 +2068,8 @@ button.board-thumb {
 }
 .mushaf {
   --mushaf-zoom: 1;
-  inline-size: calc(min(100%, 40rem) * var(--mushaf-zoom));
+  /* Zooming never widens the page: zoomed in, the text reflows instead (.mushaf-flow). */
+  inline-size: min(100%, 40rem);
   min-inline-size: 18rem;
   margin-inline: auto;
   container-type: inline-size;
@@ -2100,6 +2101,23 @@ button.board-thumb {
 }
 .mushaf-short .mushaf-sheet {
   padding-block: 12cqi;
+}
+/* Zoomed in: the words of consecutive lines flow as one paragraph and wrap inside the sheet. */
+.mushaf-flow {
+  margin: 0;
+  font-size: calc(5.7cqi * var(--mushaf-zoom, 1));
+  line-height: 1.95;
+  white-space: normal;
+  text-align: justify;
+  text-align-last: start;
+  direction: rtl;
+}
+.mushaf-flow.mushaf-bismillah {
+  text-align: center;
+  text-align-last: center;
+}
+.mushaf-zoomed .mushaf-surah {
+  margin-block: 0.5em;
 }
 .mushaf-blank {
   block-size: calc(5.7cqi * 1.95);
