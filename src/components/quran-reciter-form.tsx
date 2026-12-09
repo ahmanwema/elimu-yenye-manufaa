@@ -19,6 +19,18 @@ export function QuranReciterForm({
   const [qfId, setQfId] = useState<string>(qfReciters?.[0] ? String(qfReciters[0].id) : "");
   const [name, setName] = useState(qfReciters?.[0] ? label(qfReciters[0]) : "");
   const [state, action, pending] = useActionState(createReciterAction, { status: "idle" } as ActionResult);
+  // A reciter just added leaves the list: choose the first one still offered, and its name, so the
+  // form never keeps the id and name of a reciter that is no longer in the list.
+  const offered = qfReciters?.map((r) => r.id).join(",") ?? "";
+  const [seen, setSeen] = useState(offered);
+  if (seen !== offered) {
+    setSeen(offered);
+    if (!qfReciters?.some((r) => String(r.id) === qfId)) {
+      const first = qfReciters?.[0];
+      setQfId(first ? String(first.id) : "");
+      setName(first ? label(first) : "");
+    }
+  }
   return (
     <form action={action} className="form">
       <fieldset>
