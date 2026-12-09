@@ -154,3 +154,18 @@ export function mushafPaletteRule(family: string): string {
   const safe = family.replace(/[^a-zA-Z0-9-]/g, "");
   return `@font-palette-values ${mushafPaletteName(safe)} { font-family: "${safe}"; base-palette: 0; override-colors: ${MUSHAF_HIDDEN_PALETTE_ENTRY} rgb(0 0 0 / 0); }`;
 }
+
+/** One ayah of a recitation: its time span and its words' spans ([word, fromMs, toMs]). */
+export type VerseTiming = { fromMs: number; toMs: number; segments: number[][] };
+
+/** The time window of a piece in the surah's recitation file, from the word timings. */
+export function pieceWindow(byVerse: Map<number, VerseTiming>, start: WordRef, end: WordRef, wordsIn: (v: number) => number): { startMs: number; endMs: number } | null {
+  const s = byVerse.get(start.verse);
+  const e = byVerse.get(end.verse);
+  if (!s || !e) return null;
+  const seg = (t: VerseTiming, word: number) => t.segments.find((x) => x[0] === word);
+  const startMs = start.word === 1 ? s.fromMs : seg(s, start.word)?.[1];
+  const endMs = end.word >= wordsIn(end.verse) ? e.toMs : seg(e, end.word)?.[2];
+  if (startMs === undefined || endMs === undefined || !(endMs > startMs)) return null;
+  return { startMs: Math.round(startMs), endMs: Math.round(endMs) };
+}

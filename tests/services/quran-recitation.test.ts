@@ -234,3 +234,49 @@ describe("audio", () => {
     await expect(authorizeQfAudio(db, await as(U.superAdmin), qfReciter, 2)).rejects.toBeInstanceOf(AuthorizationError);
   });
 });
+
+describe("pieces: whole ayahs before the chosen piece (fillBefore)", () => {
+  it("each ayah up to the chosen word's ayah becomes a piece, then the piece starts at that ayah", async () => {
+    const sa = await as(U.superAdmin);
+    await addPiece(db, sa, { reciterId: upload, chapter: 2, endVerse: 1, endWord: 2 });
+    await addPiece(db, sa, { reciterId: upload, chapter: 2, endVerse: 3, endWord: 1, fillBefore: true });
+    const ed = await pieceEditor(db, sa, { reciterId: upload, chapter: 2 });
+    expect(ed.pieces.map((p) => [p.start, p.end])).toEqual([
+      [{ verse: 1, word: 1 }, { verse: 1, word: 2 }],
+      // The rest of ayah 1 (a start inside an ayah ends with that ayah), then ayah 2 whole.
+      [{ verse: 1, word: 3 }, { verse: 1, word: 3 }],
+      [{ verse: 2, word: 1 }, { verse: 2, word: 2 }],
+      [{ verse: 3, word: 1 }, { verse: 3, word: 1 }],
+    ]);
+    expect(ed.pieces[1].text).toBe("ك2:1.3");
+    expect(ed.nextStart).toEqual({ verse: 3, word: 2 });
+  });
+
+  it("a Quran Foundation reciter's pieces get their windows; within one ayah it is an ordinary add", async () => {
+    const sa = await as(U.superAdmin);
+    await addPiece(db, sa, { reciterId: qfReciter, chapter: 2, endVerse: 3, endWord: 1, fillBefore: true });
+    await addPiece(db, sa, { reciterId: qfReciter, chapter: 2, endVerse: 3, endWord: 2, fillBefore: true });
+    const pieces = await db.quranAudioPiece.findMany({ where: { reciterId: qfReciter, chapterId: 2 }, orderBy: { ordinal: "asc" } });
+    expect(pieces.map((p) => [`${p.startVerse}:${p.startWord}-${p.endVerse}:${p.endWord}`, p.startMs, p.endMs])).toEqual([
+      ["1:1-1:3", 0, 3500],
+      ["2:1-2:2", 3500, 6000],
+      ["3:1-3:1", 6000, 7000],
+      ["3:2-3:2", 7000, 8500],
+    ]);
+  });
+
+  it("nothing is saved when one of the pieces cannot be cut", async () => {
+    const sa = await as(U.superAdmin);
+    await db.quranRecitationTiming.deleteMany({ where: { verseKey: "2:2" } });
+    await expect(addPiece(db, sa, { reciterId: qfReciter, chapter: 2, endVerse: 3, endWord: 1, fillBefore: true })).rejects.toMatchObject({ code: "invalid_state" });
+    expect(await db.quranAudioPiece.count({ where: { reciterId: qfReciter } })).toBe(0);
+  });
+
+  it("the editor carries the relayed file and the timings, to hear a piece before saving it", async () => {
+    const sa = await as(U.superAdmin);
+    const ed = await pieceEditor(db, sa, { reciterId: qfReciter, chapter: 2 });
+    expect(ed.qf?.url).toBe(`/api/quran/audio/qf/${qfReciter}/2`);
+    expect(ed.qf?.timings[2]).toMatchObject({ fromMs: 3500, toMs: 6000 });
+    expect((await pieceEditor(db, sa, { reciterId: upload, chapter: 2 })).qf).toBeNull();
+  });
+});

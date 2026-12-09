@@ -1,5 +1,5 @@
 // Shapes the Qur'an server code hands to the browser (stage Q1). Client-safe: types only.
-import type { PageLine, WordRef } from "./quran-layout";
+import type { PageLine, VerseTiming, WordRef } from "./quran-layout";
 
 export type QuranPageView = {
   page: number;
@@ -50,6 +50,8 @@ export type PieceEditor = {
   wordsPerVerse: number[];
   /** Quran Foundation reciter: are this surah's timings synced? */
   hasTimings: boolean;
+  /** Quran Foundation reciter with synced timings: the relayed surah file and each ayah's timing, to hear a piece before saving it. */
+  qf: { url: string; timings: Record<number, VerseTiming> } | null;
   /** Pages of the surah's first word and of the next piece's first word. */
   firstPage: number | null;
   nextStartPage: number | null;

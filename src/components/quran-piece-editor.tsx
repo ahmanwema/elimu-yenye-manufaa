@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { PieceEditor, QuranPageResult } from "@/lib/quran-types";
-import { compareRefs, type WordRef } from "@/lib/quran-layout";
+import { compareRefs, pieceWindow, type WordRef } from "@/lib/quran-layout";
 import {
   addPieceAction,
   fillPiecesPerAyahAction,
@@ -23,7 +23,8 @@ const MIME: Record<string, "audio/mpeg" | "audio/mp4"> = { "audio/mpeg": "audio/
 /**
  * The Super Admin's piece editor for one reciter and surah (stage Q1, A165, A166): tap the last
  * word of the next piece on the page, check the text, add. Upload reciters get one audio file per
- * piece; Quran Foundation reciters are cut by the recitation's word timings.
+ * piece; Quran Foundation reciters are cut by the recitation's word timings, and every piece (and
+ * the one being chosen, before it is saved) can be heard from the relayed surah file.
  */
 export function QuranPieceEditor({
   strings,
@@ -45,7 +46,62 @@ export function QuranPieceEditor({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [fillBefore, setFillBefore] = useState(true);
   const isUpload = ed.reciter.source === "UPLOAD";
+
+  // One player for the page: plays [startMs, endMs] of a (relayed) surah file, then stops.
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const stopAt = useRef<number | null>(null);
+  const raf = useRef<number | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  /** The first play of a surah waits for its file through our relay: say so. */
+  const [loading, setLoading] = useState<string | null>(null);
+  /** The piece last asked for: a file that finishes loading after "stop" (or another piece) stays silent. */
+  const wanted = useRef<string | null>(null);
+  const stop = useCallback(() => {
+    if (raf.current !== null) cancelAnimationFrame(raf.current);
+    raf.current = null;
+    wanted.current = null;
+    audioRef.current?.pause();
+    stopAt.current = null;
+    setPlaying(null);
+    setLoading(null);
+  }, []);
+  /** Stops exactly at the piece's end (polled every frame: timeupdate is too coarse). */
+  const watch = () => {
+    const tick = () => {
+      const a = audioRef.current;
+      if (!a || stopAt.current === null) return;
+      if (a.currentTime >= stopAt.current) return stop();
+      raf.current = requestAnimationFrame(tick);
+    };
+    raf.current = requestAnimationFrame(tick);
+  };
+  const playWindow = (key: string, url: string, startMs: number, endMs: number) => {
+    const a = audioRef.current;
+    if (!a) return;
+    if (playing === key || loading === key) return stop();
+    const begin = () => {
+      if (wanted.current !== key) return;
+      setLoading(null);
+      a.currentTime = startMs / 1000;
+      stopAt.current = endMs / 1000;
+      setPlaying(key);
+      a.play().then(watch, () => {
+        stop();
+        setMessage({ text: results.error, error: true });
+      });
+    };
+    stop();
+    wanted.current = key;
+    setLoading(key);
+    if (a.getAttribute("src") !== url) {
+      a.src = url;
+      a.addEventListener("loadedmetadata", begin, { once: true });
+      a.load();
+    } else begin();
+  };
+  useEffect(() => stop, [stop]);
   const ids = { reciterId: ed.reciter.id, chapter: ed.chapter.id };
 
   const loadPage = useCallback(async (n: number) => {
@@ -78,7 +134,7 @@ export function QuranPieceEditor({
   const add = () =>
     end &&
     run(
-      () => addPieceAction({ ...ids, endVerse: end.verse, endWord: end.word, text: text.trim() || undefined }) as Promise<{ status: string; code?: string }>,
+      () => addPieceAction({ ...ids, endVerse: end.verse, endWord: end.word, text: text.trim() || undefined, fillBefore: spansAyahs && fillBefore }) as Promise<{ status: string; code?: string }>,
       () => {
         setEnd(null);
         setText("");
@@ -112,9 +168,21 @@ export function QuranPieceEditor({
   const next = ed.nextStart;
   const view = page?.status === "ok" ? page.view : null;
   const validEnd = end && next && compareRefs(end, next) >= 0;
+  /** The chosen word is in a later ayah than where the next piece starts. */
+  const spansAyahs = !!(validEnd && end && next && end.verse > next.verse);
+  /** Where the piece being chosen starts: the next start, or the first word of its ayah (fillBefore). */
+  const pendingStart = validEnd && end && next ? (spansAyahs && fillBefore ? { verse: end.verse, word: 1 } : next) : null;
+  const timings = useMemo(() => (ed.qf ? new Map(Object.entries(ed.qf.timings).map(([k, v]) => [Number(k), v])) : null), [ed.qf]);
+  const pendingWindow = timings && pendingStart && end ? pieceWindow(timings, pendingStart, end, (v) => ed.wordsPerVerse[v - 1] ?? 0) : null;
 
   return (
     <div className="quran-piece-editor">
+      <audio
+        ref={audioRef}
+        preload="none"
+        onEnded={stop}
+        onError={() => playing && (stop(), setMessage({ text: results.error, error: true }))}
+      />
       <p className="muted">{strings.intro}</p>
       {ed.reciter.source === "QURAN_FOUNDATION" && !ed.hasTimings ? <p className="callout callout-warning">{strings.noTimings}</p> : null}
       {ed.pieces.length === 0 && ed.reciter.source === "QURAN_FOUNDATION" ? <p className="callout">{strings.perAyahDefault}</p> : null}
@@ -137,7 +205,7 @@ export function QuranPieceEditor({
               surahHeading={surahHeading}
               selectable={next ? ed.chapter.id : -1}
               selected={end ? { chapter: ed.chapter.id, ref: end } : null}
-              piece={end && next ? { chapter: ed.chapter.id, start: next, end } : null}
+              piece={end && pendingStart ? { chapter: ed.chapter.id, start: pendingStart, end } : null}
               onWordClick={(w) => {
                 if (w.chapter !== ed.chapter.id) return;
                 setEnd(w.ref);
@@ -150,6 +218,20 @@ export function QuranPieceEditor({
           {next ? (
             <div className="card form">
               <p>{end ? fill(strings.chosenEnd, { verse: end.verse, word: end.word }) : strings.chooseEnd}</p>
+              {spansAyahs && end && next ? (
+                <>
+                  <label className="row">
+                    <input type="checkbox" checked={fillBefore} onChange={(e) => setFillBefore(e.target.checked)} />
+                    {strings.fillBefore}
+                  </label>
+                  {fillBefore ? <p className="muted">{fill(strings.fillBeforeNote, { from: next.verse, to: end.verse - 1, verse: end.verse })}</p> : null}
+                </>
+              ) : null}
+              {ed.qf && pendingWindow ? (
+                <button type="button" className="button button-secondary" onClick={() => playWindow("pending", ed.qf!.url, pendingWindow.startMs, pendingWindow.endMs)}>
+                  {loading === "pending" ? strings.loadingAudio : playing === "pending" ? strings.stop : strings.listen}
+                </button>
+              ) : null}
               <label>
                 {strings.text}
                 <textarea dir="rtl" lang="ar" rows={3} value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} />
@@ -178,6 +260,11 @@ export function QuranPieceEditor({
                 <button type="button" className="quran-piece-range" onClick={() => p.page && void loadPage(p.page)}>
                   {fill(strings.range, { n: p.ordinal, sv: p.start.verse, sw: p.start.word, ev: p.end.verse, ew: p.end.word })}
                 </button>
+                {p.audio?.kind === "qf" ? (
+                  <button type="button" className="button button-secondary button-sm" aria-label={fill(strings.playPiece, { n: p.ordinal })} onClick={() => p.audio?.kind === "qf" && playWindow(`p${p.ordinal}`, p.audio.url, p.audio.startMs, p.audio.endMs)}>
+                    {loading === `p${p.ordinal}` ? strings.loadingAudio : playing === `p${p.ordinal}` ? strings.stop : strings.play}
+                  </button>
+                ) : null}
                 <PieceText id={p.id!} initial={p.text} label={strings.text} save={strings.saveText} disabled={busy} onSave={(t) => run(() => updatePieceTextAction({ pieceId: p.id, text: t }) as Promise<{ status: string; code?: string }>)} />
                 {isUpload ? (
                   <div className="row">

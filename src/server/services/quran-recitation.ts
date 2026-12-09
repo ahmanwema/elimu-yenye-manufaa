@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { compareRefs, stripTajweedMarkup, type WordRef } from "@/lib/quran-layout";
+import { compareRefs, pieceWindow, stripTajweedMarkup, type VerseTiming, type WordRef } from "@/lib/quran-layout";
 import { canManageQuran, canReadQuran } from "@/server/authz/quran";
 import { AuthorizationError, type Actor } from "@/server/authz/policy";
 import { isAllowedAudioUrl } from "@/server/quran/qf-client";
@@ -74,28 +74,16 @@ function nextRef(end: WordRef, wordsIn: (v: number) => number, versesCount: numb
   return end.verse < versesCount ? { verse: end.verse + 1, word: 1 } : null;
 }
 
-type Timing = { fromMs: number; toMs: number; segments: number[][] };
-
 async function chapterTimings(db: PrismaClient, recitationId: number, chapter: number) {
   const [file, rows] = await Promise.all([
     db.quranRecitationFile.findUnique({ where: { recitationId_chapterId: { recitationId, chapterId: chapter } }, select: { audioUrl: true, durationMs: true } }),
     db.quranRecitationTiming.findMany({ where: { recitationId, chapterId: chapter }, select: { verseKey: true, fromMs: true, toMs: true, segments: true } }),
   ]);
-  const byVerse = new Map<number, Timing>(rows.map((r) => [Number(r.verseKey.split(":")[1]), { fromMs: r.fromMs, toMs: r.toMs, segments: (r.segments ?? []) as number[][] }]));
+  const byVerse = new Map<number, VerseTiming>(rows.map((r) => [Number(r.verseKey.split(":")[1]), { fromMs: r.fromMs, toMs: r.toMs, segments: (r.segments ?? []) as number[][] }]));
   return { file, byVerse };
 }
 
-/** The time window of a piece in the surah's recitation file, from the word timings. */
-export function pieceWindow(byVerse: Map<number, Timing>, start: WordRef, end: WordRef, wordsIn: (v: number) => number): { startMs: number; endMs: number } | null {
-  const s = byVerse.get(start.verse);
-  const e = byVerse.get(end.verse);
-  if (!s || !e) return null;
-  const seg = (t: Timing, word: number) => t.segments.find((x) => x[0] === word);
-  const startMs = start.word === 1 ? s.fromMs : seg(s, start.word)?.[1];
-  const endMs = end.word >= wordsIn(end.verse) ? e.toMs : seg(e, end.word)?.[2];
-  if (startMs === undefined || endMs === undefined || !(endMs > startMs)) return null;
-  return { startMs: Math.round(startMs), endMs: Math.round(endMs) };
-}
+export { pieceWindow };
 
 /**
  * The pieces of a surah for a reciter: the saved ones, or — for a Quran Foundation reciter with
@@ -201,7 +189,13 @@ export async function pieceEditor(db: PrismaClient, actor: Actor, input: unknown
   const nextStart = last ? nextRef({ verse: last.endVerse, word: last.endWord }, info.wordsIn, info.chapter.versesCount) : { verse: 1, word: 1 };
   const hasTimings = reciter.qfRecitationId !== null && (await db.quranRecitationTiming.count({ where: { recitationId: reciter.qfRecitationId, chapterId: chapter } })) > 0;
   const pages = await chapterPages(db, info.verses);
+  let qf: PieceEditor["qf"] = null;
+  if (reciter.qfRecitationId !== null && hasTimings) {
+    const t = await chapterTimings(db, reciter.qfRecitationId, chapter);
+    if (t.file) qf = { url: `/api/quran/audio/qf/${reciter.id}/${chapter}`, timings: Object.fromEntries(t.byVerse) };
+  }
   return {
+    qf,
     firstPage: pages.get("1:1") ?? null,
     nextStartPage: nextStart ? (pages.get(`${nextStart.verse}:${nextStart.word}`) ?? null) : null,
     reciter: { id: reciter.id, name: reciter.name, source: reciter.source },
@@ -220,14 +214,20 @@ const addSchema = z.object({
   endWord: z.coerce.number().int().min(1),
   /** Typed by the Super Admin (A166); when left empty the words' own text is used. */
   text: z.string().trim().max(4000).optional(),
+  /**
+   * The piece starts at the first word of the chosen word's ayah, and every ayah between the
+   * previous piece and it becomes a piece of its own (each with the ayah's text).
+   */
+  fillBefore: z.boolean().optional(),
 });
 
-/** Adds the next piece of a surah, ending at the chosen word. */
-export async function addPiece(db: PrismaClient, actor: Actor, input: unknown, now: Date = new Date()) {
+/** Adds the next piece of a surah, ending at the chosen word (see fillBefore). */
+export async function addPiece(db: PrismaClient, actor: Actor, input: unknown, now: Date = new Date()): Promise<{ pieceId: string }> {
   if (!canManageQuran(actor)) throw new AuthorizationError();
   const parsed = addSchema.safeParse(input);
   if (!parsed.success) throw new DomainError("invalid_input");
   const d = parsed.data;
+  if (d.fillBefore) return addPieceAfterWholeAyahs(db, actor, d, now);
   const reciter = await loadReciter(db, d.reciterId);
   const info = await chapterWords(db, d.chapter);
   const end = { verse: d.endVerse, word: d.endWord };
@@ -268,6 +268,35 @@ export async function addPiece(db: PrismaClient, actor: Actor, input: unknown, n
   });
   await recordAudit(db, { actorId: actor.profileId, tenantId: null, action: "QURAN_PIECES_CHANGED", targetType: "QURAN_RECITER", targetId: reciter.id, metadata: { chapter: d.chapter, op: "add" }, now });
   return { pieceId: piece.id };
+}
+
+/**
+ * fillBefore: the ayahs from the next start up to the chosen word's ayah become one piece each
+ * (a start inside an ayah ends with that ayah), then the chosen piece runs from the first word of
+ * its ayah. Everything is checked before anything is saved.
+ */
+async function addPieceAfterWholeAyahs(db: PrismaClient, actor: Actor, d: z.infer<typeof addSchema>, now: Date): Promise<{ pieceId: string }> {
+  const reciter = await loadReciter(db, d.reciterId);
+  const info = await chapterWords(db, d.chapter);
+  const end = { verse: d.endVerse, word: d.endWord };
+  if (end.verse > info.chapter.versesCount || end.word > info.wordsIn(end.verse)) throw new DomainError("invalid_input");
+  const last = await db.quranAudioPiece.findFirst({ where: { reciterId: reciter.id, chapterId: d.chapter }, orderBy: { ordinal: "desc" }, select: { ordinal: true, endVerse: true, endWord: true } });
+  const start = last ? nextRef({ verse: last.endVerse, word: last.endWord }, info.wordsIn, info.chapter.versesCount) : { verse: 1, word: 1 };
+  if (!start || compareRefs(end, start) < 0) throw new DomainError("invalid_input");
+  if (end.verse <= start.verse) return addPiece(db, actor, { reciterId: d.reciterId, chapter: d.chapter, endVerse: end.verse, endWord: end.word, text: d.text }, now);
+  const plan: { endVerse: number; endWord: number; text?: string; startVerse: number; startWord: number }[] = [];
+  for (let v = start.verse, w = start.word; v < end.verse; v++, w = 1) {
+    plan.push({ startVerse: v, startWord: w, endVerse: v, endWord: info.wordsIn(v), text: w === 1 ? info.verses.find((x) => x.verseNumber === v)?.textUthmani : undefined });
+  }
+  plan.push({ startVerse: end.verse, startWord: 1, endVerse: end.verse, endWord: end.word, text: d.text });
+  if ((last?.ordinal ?? 0) + plan.length > MAX_PIECES_PER_CHAPTER) throw new DomainError("limit_exceeded");
+  if (reciter.qfRecitationId !== null) {
+    const t = await chapterTimings(db, reciter.qfRecitationId, d.chapter);
+    for (const p of plan) if (!pieceWindow(t.byVerse, { verse: p.startVerse, word: p.startWord }, { verse: p.endVerse, word: p.endWord }, info.wordsIn)) throw new DomainError("invalid_state");
+  }
+  let pieceId = "";
+  for (const p of plan) pieceId = (await addPiece(db, actor, { reciterId: d.reciterId, chapter: d.chapter, endVerse: p.endVerse, endWord: p.endWord, text: p.text }, now)).pieceId;
+  return { pieceId };
 }
 
 /**
