@@ -46,7 +46,7 @@ async function PieceEditorBody({ params, searchParams }: PageProps<"/[locale]/pl
   const initialPage = startPage ? await getQuranPage(db, current.actor, startPage) : null;
 
   return (
-    <div className="quran-admin">
+    <div className="quran-admin quran-admin-editor">
       <p>
         <a href={`/${locale}/platform/quran`}>{p.back}</a>
       </p>

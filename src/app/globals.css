@@ -2232,15 +2232,57 @@ button.mushaf-word:focus-visible {
   gap: var(--space-4);
 }
 @media (min-width: 960px) {
-  /* The whole Mus-haf page stays in view: it is as wide as the screen's height allows (a full page
-     is 1.76 times as tall as it is wide), and the add card, the message and the piece list sit
-     beside it. The editor is one screen high (scrolled into view on opening); only the piece list
-     scrolls inside it. */
+  /* The piece editor is a fixed workspace below the top bar and beside the rail: the window never
+     scrolls it away. The heading sits on top; the Mus-haf page fills the height left (a full page
+     is about 1.76 times as tall as it is wide), with the add card, the message and the piece list
+     beside it. Only the piece list scrolls. */
+  html:has(.quran-admin-editor) {
+    overflow: hidden;
+  }
+  .quran-admin-editor {
+    position: fixed;
+    z-index: 5;
+    inset-block: var(--topbar-height) 0;
+    inset-inline: var(--rail-width) 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: var(--space-3);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    background: var(--surface-bg);
+    overflow: hidden;
+  }
+  /* One line on top: the way back, then the heading. */
+  .quran-admin-editor > p,
+  .quran-admin-editor > h1 {
+    margin: 0 0 var(--space-2);
+  }
+  .quran-admin-editor > h1 {
+    font-size: 1.25rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .quran-admin-editor .quran-piece-editor {
+    grid-column: 1 / -1;
+    align-self: stretch;
+    min-block-size: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The how-to text is for a first visit; here the page gets the room. */
+  .quran-admin-editor .quran-piece-editor > p.muted {
+    display: none;
+  }
+  .quran-admin-editor .quran-piece-editor > :not(.quran-editor-layout) {
+    flex: none;
+    margin-block: 0 var(--space-2);
+  }
   .quran-editor-layout {
-    --editor-h: calc(100dvh - var(--topbar-height) - var(--space-4));
-    scroll-margin-block-start: calc(var(--topbar-height) + var(--space-2));
-    block-size: var(--editor-h);
-    grid-template-columns: auto minmax(20rem, 1fr);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem);
     grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-areas:
       "page card"
@@ -2255,10 +2297,12 @@ button.mushaf-word:focus-visible {
   .quran-editor-page {
     grid-area: page;
     min-block-size: 0;
+    container-type: size;
     overflow-y: auto;
   }
   .quran-editor-page .mushaf {
-    inline-size: clamp(18rem, calc((var(--editor-h) - 6rem) / 1.76), 40rem);
+    inline-size: max(16rem, min(100cqi, 40rem, calc((100cqb - 5.5rem) / 1.76)));
+    min-inline-size: 0;
   }
   .quran-editor-main > .quran-add-piece {
     grid-area: card;

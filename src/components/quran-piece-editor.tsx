@@ -105,12 +105,6 @@ export function QuranPieceEditor({
   };
   useEffect(() => stop, [stop]);
 
-  // On a wide screen the editor is sized to the screen: bring it fully into view on opening.
-  const layoutRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (window.matchMedia("(min-width: 960px)").matches) layoutRef.current?.scrollIntoView({ block: "start" });
-  }, []);
-
   // The list scrolls on its own beside the frozen page: show the newest piece when one is added.
   const listRef = useRef<HTMLOListElement>(null);
   const count = useRef(initial.pieces.length);
@@ -267,7 +261,7 @@ export function QuranPieceEditor({
         </details>
       ) : null}
 
-      <div className="quran-editor-layout" ref={layoutRef}>
+      <div className="quran-editor-layout">
         <div className="quran-editor-main">
           <div className="quran-editor-page">
           <div className="quran-toolbar">
