@@ -105,6 +105,12 @@ export function QuranPieceEditor({
   };
   useEffect(() => stop, [stop]);
 
+  // On a wide screen the editor is sized to the screen: bring it fully into view on opening.
+  const layoutRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 960px)").matches) layoutRef.current?.scrollIntoView({ block: "start" });
+  }, []);
+
   // The list scrolls on its own beside the frozen page: show the newest piece when one is added.
   const listRef = useRef<HTMLOListElement>(null);
   const count = useRef(initial.pieces.length);
@@ -232,8 +238,7 @@ export function QuranPieceEditor({
       <p className="muted">{strings.intro}</p>
       {ed.reciter.source === "QURAN_FOUNDATION" && !ed.hasTimings ? <p className="callout callout-warning">{strings.noTimings}</p> : null}
       {ed.pieces.length === 0 && ed.reciter.source === "QURAN_FOUNDATION" ? <p className="callout">{strings.perAyahDefault}</p> : null}
-      <p>{next ? fill(strings.nextStart, { verse: next.verse, word: next.word }) : strings.complete}</p>
-      {fillingGap && next && ed.nextEnd ? <p className="callout callout-warning">{fill(strings.gapNote, { sv: next.verse, sw: next.word, ev: ed.nextEnd.verse, ew: ed.nextEnd.word })}</p> : null}
+      {next ? null : <p>{strings.complete}</p>}
 
       {ed.others.length > 0 ? (
         <details className="card quran-copy" open={ed.pieces.length === 0}>
@@ -262,8 +267,9 @@ export function QuranPieceEditor({
         </details>
       ) : null}
 
-      <div className="quran-editor-layout">
+      <div className="quran-editor-layout" ref={layoutRef}>
         <div className="quran-editor-main">
+          <div className="quran-editor-page">
           <div className="quran-toolbar">
             <button type="button" className="button button-secondary button-sm" onClick={() => void loadPage(pageNo - 1)} disabled={pageNo <= 1}>
               {strings.prevPage}
@@ -286,9 +292,12 @@ export function QuranPieceEditor({
               }}
             />
           ) : null}
+          </div>
 
           {next ? (
             <div className="card form quran-add-piece">
+              <p className="quran-add-next">{fill(strings.nextStart, { verse: next.verse, word: next.word })}</p>
+              {fillingGap && ed.nextEnd ? <p className="callout callout-warning">{fill(strings.gapNote, { sv: next.verse, sw: next.word, ev: ed.nextEnd.verse, ew: ed.nextEnd.word })}</p> : null}
               <p>{end ? fill(strings.chosenEnd, { verse: end.verse, word: end.word }) : strings.chooseEnd}</p>
               {spansAyahs && end && next ? (
                 <>

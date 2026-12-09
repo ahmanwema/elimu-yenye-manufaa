@@ -2232,21 +2232,46 @@ button.mushaf-word:focus-visible {
   gap: var(--space-4);
 }
 @media (min-width: 960px) {
+  /* The whole Mus-haf page stays in view: it is as wide as the screen's height allows (a full page
+     is 1.76 times as tall as it is wide), and the add card, the message and the piece list sit
+     beside it. The editor is one screen high (scrolled into view on opening); only the piece list
+     scrolls inside it. */
   .quran-editor-layout {
-    grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
-    align-items: start;
+    --editor-h: calc(100dvh - var(--topbar-height) - var(--space-4));
+    scroll-margin-block-start: calc(var(--topbar-height) + var(--space-2));
+    block-size: var(--editor-h);
+    grid-template-columns: auto minmax(20rem, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "page card"
+      "page msg"
+      "page side";
+    column-gap: var(--space-4);
+    row-gap: var(--space-2);
   }
-  /* The page (with the add card under it) and the piece list stay put beside each other, each
-     scrolling on its own, so a long list never pushes its newest pieces out of reach. */
-  .quran-editor-main,
-  .quran-editor-side {
-    position: sticky;
-    inset-block-start: calc(var(--topbar-height) + var(--space-2));
-    max-block-size: calc(100dvh - var(--topbar-height) - var(--space-4));
+  .quran-editor-main {
+    display: contents;
+  }
+  .quran-editor-page {
+    grid-area: page;
+    min-block-size: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
+  }
+  .quran-editor-page .mushaf {
+    inline-size: clamp(18rem, calc((var(--editor-h) - 6rem) / 1.76), 40rem);
+  }
+  .quran-editor-main > .quran-add-piece {
+    grid-area: card;
+    inline-size: auto;
+    margin: 0;
+  }
+  .quran-editor-main > .message {
+    grid-area: msg;
+    margin: 0;
   }
   .quran-editor-side {
+    grid-area: side;
+    min-block-size: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -2259,8 +2284,7 @@ button.mushaf-word:focus-visible {
     overscroll-behavior: contain;
     padding-inline-end: var(--space-1);
   }
-  .quran-editor-side > .mini-heading,
-  .quran-editor-side > .button {
+  .quran-editor-side > .mini-heading {
     flex: none;
     margin: 0;
   }
@@ -2271,6 +2295,10 @@ button.mushaf-word:focus-visible {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+}
+.quran-add-next {
+  margin: 0;
+  font-weight: 600;
 }
 .quran-copy summary {
   cursor: pointer;
