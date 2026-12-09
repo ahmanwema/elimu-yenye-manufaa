@@ -6,6 +6,7 @@ import {
   addPiece,
   authorizePieceAudio,
   authorizeQfAudio,
+  copyPieces,
   createReciter,
   fillPiecesPerAyah,
   finishPieceUpload,
@@ -13,7 +14,7 @@ import {
   myRecentStudy,
   pieceEditor,
   recordStudyPosition,
-  removeLastPiece,
+  removePiece,
   reservePieceUpload,
   setReciterActive,
   studyChapter,
@@ -132,15 +133,72 @@ describe("pieces", () => {
     await expect(fillPiecesPerAyah(db, sa, { reciterId: upload, chapter: 2 })).rejects.toMatchObject({ code: "invalid_state" });
   });
 
-  it("removing the last piece removes its audio too", async () => {
+  it("removing a piece removes its audio too", async () => {
     const sa = await as(U.superAdmin);
     const { pieceId } = await addPiece(db, sa, { reciterId: upload, chapter: 1, endVerse: 1, endWord: 2 });
     await reservePieceUpload(db, storage, sa, { pieceId, mimeType: "audio/mpeg" });
     const key = (await db.quranAudioPiece.findUniqueOrThrow({ where: { id: pieceId } })).storageObjectKey!;
-    await removeLastPiece(db, storage, sa, { reciterId: upload, chapter: 1 });
+    await removePiece(db, storage, sa, { pieceId });
     expect(await db.quranAudioPiece.count()).toBe(0);
     expect(storage.deleted).toContain(`${QURAN_AUDIO_BUCKET}/${key}`);
-    await expect(removeLastPiece(db, storage, sa, { reciterId: upload, chapter: 1 })).rejects.toMatchObject({ code: "not_found" });
+    await expect(removePiece(db, storage, sa, { pieceId })).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("a piece removed from the middle leaves a gap; new pieces fill it, stay inside it and are numbered in reading order", async () => {
+    const sa = await as(U.superAdmin);
+    const r = { reciterId: upload, chapter: 2 };
+    const ids: string[] = [];
+    for (const [endVerse, endWord] of [[1, 3], [2, 2], [3, 2]]) ids.push((await addPiece(db, sa, { ...r, endVerse, endWord })).pieceId);
+    await removePiece(db, storage, sa, { pieceId: ids[1] });
+    let ed = await pieceEditor(db, sa, r);
+    expect(ed.pieces.map((p) => [p.ordinal, `${p.start.verse}:${p.start.word}-${p.end.verse}:${p.end.word}`])).toEqual([
+      [1, "1:1-1:3"],
+      [2, "3:1-3:2"],
+    ]);
+    expect([ed.nextStart, ed.nextEnd]).toEqual([{ verse: 2, word: 1 }, { verse: 2, word: 2 }]);
+    // A piece may not run into the piece after the gap.
+    await expect(addPiece(db, sa, { ...r, endVerse: 3, endWord: 1 })).rejects.toMatchObject({ code: "invalid_input" });
+    await addPiece(db, sa, { ...r, endVerse: 2, endWord: 1 });
+    await addPiece(db, sa, { ...r, endVerse: 2, endWord: 2 });
+    ed = await pieceEditor(db, sa, r);
+    expect(ed.pieces.map((p) => [p.ordinal, `${p.start.verse}:${p.start.word}-${p.end.verse}:${p.end.word}`])).toEqual([
+      [1, "1:1-1:3"],
+      [2, "2:1-2:1"],
+      [3, "2:2-2:2"],
+      [4, "3:1-3:2"],
+    ]);
+    expect([ed.nextStart, ed.nextEnd]).toEqual([null, null]);
+  });
+
+  it("pieces copy to another reciter with that reciter's own timings; a surah it already has is skipped", async () => {
+    const sa = await as(U.superAdmin);
+    await addPiece(db, sa, { reciterId: upload, chapter: 1, endVerse: 1, endWord: 1, text: "نص أول" });
+    await addPiece(db, sa, { reciterId: upload, chapter: 1, endVerse: 2, endWord: 2 });
+    await addPiece(db, sa, { reciterId: upload, chapter: 2, endVerse: 3, endWord: 2 });
+    await addPiece(db, sa, { reciterId: qfReciter, chapter: 2, endVerse: 1, endWord: 3 });
+    expect((await pieceEditor(db, sa, { reciterId: qfReciter, chapter: 1 })).others).toEqual([{ id: upload, name: "Qari A" }]);
+    await expect(copyPieces(db, await as(U.teacherA), { fromReciterId: upload, toReciterId: qfReciter })).rejects.toBeInstanceOf(AuthorizationError);
+    await expect(copyPieces(db, sa, { fromReciterId: upload, toReciterId: upload })).rejects.toMatchObject({ code: "invalid_input" });
+    expect(await copyPieces(db, sa, { fromReciterId: upload, toReciterId: qfReciter })).toEqual({ copied: [1], skipped: [2] });
+    const copied = await db.quranAudioPiece.findMany({ where: { reciterId: qfReciter, chapterId: 1 }, orderBy: { ordinal: "asc" } });
+    expect(copied.map((p) => [p.ordinal, `${p.startVerse}:${p.startWord}-${p.endVerse}:${p.endWord}`, p.text, p.startMs, p.endMs, p.storageObjectKey])).toEqual([
+      [1, "1:1-1:1", "نص أول", 0, 1000, null],
+      [2, "1:2-2:2", copied[1].text, 1000, 5000, null],
+    ]);
+    // Copied once: a second copy skips it.
+    expect(await copyPieces(db, sa, { fromReciterId: upload, toReciterId: qfReciter, chapter: 1 })).toEqual({ copied: [], skipped: [1] });
+  });
+
+  it("fill per ayah fills every gap and never runs into a saved piece", async () => {
+    const sa = await as(U.superAdmin);
+    const r = { reciterId: qfReciter, chapter: 2 };
+    const first = (await addPiece(db, sa, { ...r, endVerse: 1, endWord: 3 })).pieceId;
+    await addPiece(db, sa, { ...r, endVerse: 2, endWord: 1 });
+    await removePiece(db, storage, sa, { pieceId: first });
+    expect(await fillPiecesPerAyah(db, sa, r)).toEqual({ added: 3 });
+    const saved = await db.quranAudioPiece.findMany({ where: { reciterId: qfReciter, chapterId: 2 }, orderBy: { ordinal: "asc" } });
+    expect(saved.map((p) => `${p.ordinal} ${p.startVerse}:${p.startWord}-${p.endVerse}:${p.endWord}`)).toEqual(["1 1:1-1:3", "2 2:1-2:1", "3 2:2-2:2", "4 3:1-3:2"]);
+    expect(saved[0].text).toBe("آية 2:1");
   });
 
   it("uploads: audio only, at most 2 MiB, and only for uploaded reciters; a new upload replaces the old", async () => {
@@ -169,7 +227,7 @@ describe("pieces", () => {
     await expect(pieceEditor(db, t, { reciterId: upload, chapter: 1 })).rejects.toBeInstanceOf(AuthorizationError);
     await expect(addPiece(db, t, { reciterId: upload, chapter: 1, endVerse: 2, endWord: 2 })).rejects.toBeInstanceOf(AuthorizationError);
     await expect(updatePieceText(db, t, { pieceId, text: "x" })).rejects.toBeInstanceOf(AuthorizationError);
-    await expect(removeLastPiece(db, storage, t, { reciterId: upload, chapter: 1 })).rejects.toBeInstanceOf(AuthorizationError);
+    await expect(removePiece(db, storage, t, { pieceId })).rejects.toBeInstanceOf(AuthorizationError);
     await expect(reservePieceUpload(db, storage, t, { pieceId, mimeType: "audio/mpeg" })).rejects.toBeInstanceOf(AuthorizationError);
     await updatePieceText(db, sa, { pieceId, text: "  نص  " });
     expect((await db.quranAudioPiece.findUniqueOrThrow({ where: { id: pieceId } })).text).toBe("نص");

@@ -44,14 +44,18 @@ export type PieceEditor = {
   chapter: { id: number; nameArabic: string; nameSimple: string; versesCount: number };
   /** Saved pieces (none: a Quran Foundation reciter plays one per ayah). */
   pieces: (StudyPiece & { uploaded: boolean })[];
-  /** Where the next piece starts; null when the surah is covered. */
+  /** Where the next piece starts (the first gap); null when the surah is covered. */
   nextStart: WordRef | null;
+  /** The last word the next piece may end on: the end of that gap. */
+  nextEnd: WordRef | null;
   /** Words in each ayah (index 0 = ayah 1). */
   wordsPerVerse: number[];
   /** Quran Foundation reciter: are this surah's timings synced? */
   hasTimings: boolean;
   /** Quran Foundation reciter with synced timings: the relayed surah file and each ayah's timing, to hear a piece before saving it. */
   qf: { url: string; timings: Record<number, VerseTiming> } | null;
+  /** Other reciters that have pieces, to copy theirs from. */
+  others: { id: string; name: string }[];
   /** Pages of the surah's first word and of the next piece's first word. */
   firstPage: number | null;
   nextStartPage: number | null;

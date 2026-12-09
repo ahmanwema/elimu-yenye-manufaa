@@ -2234,10 +2234,86 @@ button.mushaf-word:focus-visible {
 @media (min-width: 960px) {
   .quran-editor-layout {
     grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+    align-items: start;
   }
+  /* The page (with the add card under it) and the piece list stay put beside each other, each
+     scrolling on its own, so a long list never pushes its newest pieces out of reach. */
+  .quran-editor-main,
+  .quran-editor-side {
+    position: sticky;
+    inset-block-start: calc(var(--topbar-height) + var(--space-2));
+    max-block-size: calc(100dvh - var(--topbar-height) - var(--space-4));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .quran-editor-side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    overflow: hidden;
+  }
+  .quran-editor-side .quran-piece-list {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline-end: var(--space-1);
+  }
+  .quran-editor-side > .mini-heading,
+  .quran-editor-side > .button {
+    flex: none;
+    margin: 0;
+  }
+}
+@media (max-width: 959.98px) {
+  .quran-editor-side .quran-piece-list {
+    max-block-size: 70dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+.quran-copy summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.quran-copy .quran-add-actions {
+  align-items: center;
+}
+.quran-add-piece {
+  /* As wide as the Mus-haf page above it. */
+  inline-size: min(100%, 40rem);
+  max-inline-size: none;
+  margin-block-start: var(--space-3);
+  margin-inline: auto;
+}
+.quran-add-piece textarea {
+  inline-size: 100%;
+  font-family: var(--font-arabic);
+}
+.quran-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.quran-add-actions > .button {
+  flex: 1 1 12rem;
+}
+.quran-piece-gap {
+  padding: var(--space-3);
+  border: 2px dashed var(--accent-warning);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent-warning) 8%, transparent);
+}
+.quran-piece-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
 }
 .quran-piece-list {
   display: grid;
+  align-content: start;
   gap: var(--space-2);
 }
 .quran-piece-list .card {
@@ -2247,6 +2323,12 @@ button.mushaf-word:focus-visible {
   all: unset;
   cursor: pointer;
   font-weight: 600;
+}
+.quran-piece-head .quran-piece-range {
+  margin-inline-end: auto;
+}
+.quran-piece-list .form-inline {
+  display: flex;
 }
 .quran-piece-list textarea {
   inline-size: 100%;

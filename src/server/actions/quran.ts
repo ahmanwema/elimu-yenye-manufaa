@@ -11,7 +11,8 @@ import {
   finishPieceUpload,
   pieceEditor,
   recordStudyPosition,
-  removeLastPiece,
+  copyPieces,
+  removePiece,
   reservePieceUpload,
   setReciterActive,
   studyChapter,
@@ -84,8 +85,12 @@ export async function fillPiecesPerAyahAction(input: unknown): Promise<ActionRes
   return runAsActorQuiet((db, actor) => fillPiecesPerAyah(db, actor, input));
 }
 
-export async function removeLastPieceAction(input: unknown): Promise<ActionResult> {
-  return runAsActorQuiet((db, actor) => removeLastPiece(db, createSupabaseObjectStorage(), actor, input));
+export async function copyPiecesAction(input: unknown): Promise<ActionResult<{ copied: number[]; skipped: number[] }>> {
+  return runAsActorQuiet((db, actor) => copyPieces(db, actor, input));
+}
+
+export async function removePieceAction(input: unknown): Promise<ActionResult> {
+  return runAsActorQuiet((db, actor) => removePiece(db, createSupabaseObjectStorage(), actor, input));
 }
 
 export async function updatePieceTextAction(input: unknown): Promise<ActionResult> {

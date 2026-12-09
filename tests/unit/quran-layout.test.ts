@@ -8,6 +8,7 @@ import {
   mushafPaletteName,
   mushafPaletteRule,
   parseVerseKey,
+  pieceGaps,
   stripTajweedMarkup,
   unassigned,
   type LayoutWord,
@@ -117,5 +118,24 @@ describe("mushaf palette", () => {
   it("cannot be broken out of by an odd family name", () => {
     expect(mushafPaletteRule('x"; } body { color: red')).not.toMatch(/[";]\s*}\s*body/);
     expect(mushafPaletteName("a b{c}")).toBe("--abc");
+  });
+});
+
+describe("pieceGaps", () => {
+  const words = [3, 2, 2];
+  const w = (v: number) => words[v - 1] ?? 0;
+  const piece = (sv: number, sw: number, ev: number, ew: number) => ({ start: { verse: sv, word: sw }, end: { verse: ev, word: ew } });
+
+  it("an empty surah is one gap; a covered surah has none", () => {
+    expect(pieceGaps([], w, 3)).toEqual([{ start: { verse: 1, word: 1 }, end: { verse: 3, word: 2 } }]);
+    expect(pieceGaps([piece(1, 1, 3, 2)], w, 3)).toEqual([]);
+  });
+
+  it("finds a gap left in the middle, across ayahs, and the rest of the surah", () => {
+    expect(pieceGaps([piece(1, 1, 1, 2), piece(2, 2, 2, 2)], w, 3)).toEqual([
+      { start: { verse: 1, word: 3 }, end: { verse: 2, word: 1 } },
+      { start: { verse: 3, word: 1 }, end: { verse: 3, word: 2 } },
+    ]);
+    expect(pieceGaps([piece(2, 1, 3, 2)], w, 3)).toEqual([{ start: { verse: 1, word: 1 }, end: { verse: 1, word: 3 } }]);
   });
 });

@@ -169,3 +169,32 @@ export function pieceWindow(byVerse: Map<number, VerseTiming>, start: WordRef, e
   if (startMs === undefined || endMs === undefined || !(endMs > startMs)) return null;
   return { startMs: Math.round(startMs), endMs: Math.round(endMs) };
 }
+
+/** The word after `r` in a surah, or null after its last word. */
+export function nextWordRef(r: WordRef, wordsIn: (v: number) => number, versesCount: number): WordRef | null {
+  if (r.word < wordsIn(r.verse)) return { verse: r.verse, word: r.word + 1 };
+  return r.verse < versesCount ? { verse: r.verse + 1, word: 1 } : null;
+}
+
+/** The word before `r` in a surah, or null before its first word. */
+export function prevWordRef(r: WordRef, wordsIn: (v: number) => number): WordRef | null {
+  if (r.word > 1) return { verse: r.verse, word: r.word - 1 };
+  return r.verse > 1 ? { verse: r.verse - 1, word: wordsIn(r.verse - 1) } : null;
+}
+
+/**
+ * The stretches of a surah no piece covers, in reading order: what removing a piece from the
+ * middle leaves open, and the rest of the surah after the last piece. `pieces` are in order and
+ * never overlap.
+ */
+export function pieceGaps(pieces: readonly { start: WordRef; end: WordRef }[], wordsIn: (v: number) => number, versesCount: number): { start: WordRef; end: WordRef }[] {
+  const gaps: { start: WordRef; end: WordRef }[] = [];
+  let expected: WordRef | null = { verse: 1, word: 1 };
+  for (const p of pieces) {
+    if (!expected) break;
+    if (compareRefs(p.start, expected) > 0) gaps.push({ start: expected, end: prevWordRef(p.start, wordsIn)! });
+    expected = nextWordRef(p.end, wordsIn, versesCount);
+  }
+  if (expected) gaps.push({ start: expected, end: { verse: versesCount, word: wordsIn(versesCount) } });
+  return gaps;
+}
