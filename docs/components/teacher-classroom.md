@@ -21,7 +21,7 @@ Grant/revoke a raised-hand student's mic or write access; switch into correction
 Pre-class setup, live, correcting-a-student (visually distinct), screen-sharing, ended/wrap-up (attendance summary).
 
 ## Responsive behavior
-Desktop-primary component per [../system/design-system.md](../system/design-system.md) §4.1 — teachers are expected on the confirmed Windows+Chrome+XPPen setup, so desktop is the priority layout; tablet layout must still work (Part 4.1 doesn't preclude a teacher using a tablet) without shrinking the whiteboard disproportionately.
+Desktop-primary component per [../system/design-system.md](../system/design-system.md) §4.1 — teachers are expected on the confirmed Windows+Chrome+JSK-DP21 setup (A170), so desktop is the priority layout; tablet layout must still work (Part 4.1 doesn't preclude a teacher using a tablet) without shrinking the whiteboard disproportionately.
 
 ## Accessibility
 Raise-hand queue and permission states must be announced/visible without relying on color alone (e.g. also an icon/label) for teachers with color-vision differences.

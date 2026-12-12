@@ -78,11 +78,11 @@ See entity groups in [../system/database.md](../system/database.md) §2 ("Live C
 
 ## Dependencies
 
-[whiteboard.md](whiteboard.md), [pdf-annotations.md](pdf-annotations.md), [student-corrections.md](student-corrections.md), [audio-recording.md](audio-recording.md), [lesson-player.md](lesson-player.md), [../system/security.md](../system/security.md), [../system/technology-evaluation.md](../system/technology-evaluation.md) (RTC provider choice), [../testing/device-compatibility.md](../testing/device-compatibility.md) (XPPen Deco 640 plan).
+[whiteboard.md](whiteboard.md), [pdf-annotations.md](pdf-annotations.md), [student-corrections.md](student-corrections.md), [audio-recording.md](audio-recording.md), [lesson-player.md](lesson-player.md), [../system/security.md](../system/security.md), [../system/technology-evaluation.md](../system/technology-evaluation.md) (RTC provider choice), [../testing/device-compatibility.md](../testing/device-compatibility.md) (JSK-DP21 plan).
 
 ## Acceptance criteria (PROPOSED, for review before implementation)
 
-- A teacher on the confirmed hardware (XPPen Deco 640 + Windows Chrome) can write on the whiteboard with visible pressure-sensitive strokes, and a student on a mid-range Android phone sees those strokes appear within an acceptable latency budget (target to be set after network testing — see [../testing/live-class-acceptance.md](../testing/live-class-acceptance.md)).
+- A teacher on the confirmed hardware (JSK-DP21 + Windows Chrome, A170) can write on the whiteboard with legible strokes (pressure-sensitive if the device and Chrome support it), and a student on a mid-range Android phone sees those strokes appear within an acceptable latency budget (target to be set after network testing — see [../testing/live-class-acceptance.md](../testing/live-class-acceptance.md)).
 - A student who joins after the teacher has already written several strokes sees the current whiteboard state, not a blank canvas.
 - Revoking a student's whiteboard-write permission mid-class immediately prevents further writes from that student's client, verified at the server, not just hidden in their UI.
 - A private correction made on Student A's page during class is never visible to Student B, including in the post-class recording/replay.

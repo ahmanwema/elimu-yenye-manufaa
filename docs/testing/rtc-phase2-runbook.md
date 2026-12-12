@@ -3,7 +3,7 @@
 **Status 2026-10-14:**
 - Group A (same Wi-Fi) partly run: 1 Android phone, both providers.
 - Groups B/C (hotspot/4G) **not run**. The tunnel was never opened.
-- XPPen **pending hardware**. Agora co-host request **deferred** (draft below, not sent).
+- Teacher tablet: originally the XPPen Deco 640 (never received); now the **JSK-DP21** (A170, owner has it since 2026-12-12). Agora co-host request **deferred** (draft below, not sent).
 - Results: [rtc-pilot-results.md](rtc-pilot-results.md) §5.
 
 Development pilot only. No vendor is chosen here (A35). Results go to `pilot/rtc/results/raw/` automatically; analysis goes to [rtc-pilot-results.md](rtc-pilot-results.md).
@@ -23,7 +23,7 @@ Development pilot only. No vendor is chosen here (A35). Results go to `pilot/rtc
 
 1. **Provider.** Pick the same provider on every device.
 2. **Network.** Pick the real network that device is on.
-3. **Device.** Write the model and browser, e.g. `Tecno Spark 10, Chrome 131` or `Windows PC, Chrome 155 + XPPen`.
+3. **Device.** Write the model and browser, e.g. `Tecno Spark 10, Chrome 131` or `Windows PC, Chrome 155 + JSK-DP21`.
 4. **Scenario.** Write the label from the tables below (e.g. `A-S2`). It is recorded with every event.
 5. **Teacher.** Enter the code, press **Teacher: create session**, then **Join**.
 6. **Students.** Copy the room id to the phones (e.g. send it to yourself on WhatsApp). On each phone enter the code + room id, then **Join**.
@@ -40,7 +40,7 @@ Development pilot only. No vendor is chosen here (A35). Results go to `pilot/rtc
 | A-S3a | Phone **without** a grant: press **Security test: force publish** and talk. | Does the **teacher PC** hear the phone? |
 | A-S3b | Phone ticks **ignore revoke**. Teacher grants, then the student talks. Teacher revokes while the student keeps talking for 10 s. | Does the teacher still hear the student after Revoke? |
 | A-S4-real | While the teacher speaks, the phone turns **airplane mode ON for 10 s**, then OFF. Repeat with **30 s**. | Seconds until audio came back. Does the hands/mic state look correct afterwards? |
-| A-S5 | Whiteboard, **both transports** (choose a transport and press **Use transport** on *all* devices). The teacher draws with the XPPen: short, long and rapid strokes; eraser; Undo; Clear; **Arabic word with tashkīl**, e.g. بِسْمِ اللَّهِ. Press **Ping ×10**. One phone goes airplane mode for 10 s while the teacher keeps drawing. | Is the phone board the same as the teacher's? Any missing strokes, wrong order or lag you can see? Is the Arabic readable, with the diacritics in place? |
+| A-S5 | Whiteboard, **both transports** (choose a transport and press **Use transport** on *all* devices). The teacher draws with the JSK-DP21: short, long and rapid strokes; eraser; Undo; Clear; **Arabic word with tashkīl**, e.g. بِسْمِ اللَّهِ. Press **Ping ×10**. One phone goes airplane mode for 10 s while the teacher keeps drawing. | Is the phone board the same as the teacher's? Any missing strokes, wrong order or lag you can see? Is the Arabic readable, with the diacritics in place? |
 | A-S6 | 10-minute session: the teacher talks or plays speech; one student is granted half-way through. | Any dropouts? Phone battery % at start and end. |
 | A-clap | Phone next to the PC, phone muted (no grant). Clap once near the PC mic and listen to the phone. Use a slow-motion video if possible. | Approximate delay. **Subjective; label it as such.** |
 
@@ -54,7 +54,7 @@ Minimum for each provider:
 - **Whiteboard:** B-S5 / C-S5.
 - **10-minute stability:** C-S6.
 
-## XPPen Deco 640 (teacher PC)
+## JSK-DP21 (teacher PC)
 
 Draw on the whiteboard canvas with the pen. The pilot logs `pointerType` and pressure min/max per stroke, and coalesced-event rate. Also note in **Log note**:
 

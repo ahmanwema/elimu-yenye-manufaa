@@ -13,7 +13,7 @@ Teacher (default write access), Student (read-only unless explicitly granted), S
 ## User journey
 
 1. Teacher opens a whiteboard page (blank, or backing a PDF page — see [pdf-annotations.md](pdf-annotations.md)).
-2. Teacher writes/erases with the XPPen Deco 640; strokes appear live for all students.
+2. Teacher writes/erases with the JSK-DP21 tablet (A170); strokes appear live for all students.
 3. A student is granted write access for their turn (e.g. to answer a question on the board); they write; teacher revokes access afterward.
 4. A student who joins mid-lesson sees the current board state immediately, not a replay from zero.
 5. A student's connection drops and reconnects; their board recovers to the current state without manual refresh being the only recovery path.
@@ -65,7 +65,7 @@ Teacher (default write access), Student (read-only unless explicitly granted), S
 
 ## Acceptance criteria
 
-- Teacher strokes drawn with the XPPen Deco 640 in Chrome render live on a student's device with visible continuity (no dropped segments under normal network conditions).
+- Teacher strokes drawn with the JSK-DP21 in Chrome render live on a student's device with visible continuity (no dropped segments under normal network conditions).
 - A student joining after 50+ operations have occurred sees the correct current state without manually requesting a refresh.
 - A revoked student's write attempts are rejected by the server and never appear on any other client's board.
 - Reconnection after a simulated network drop restores the correct current board state.

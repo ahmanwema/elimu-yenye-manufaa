@@ -28,4 +28,4 @@ Pure freehand drawing is inherently visual; the component should still expose a 
 Failed-to-send operation (network issue) — should retry/queue rather than silently drop a stroke; server-rejected operation (e.g. permission revoked mid-stroke) — should roll back the optimistic local render.
 
 ## Testing considerations
-Pointer Events + pressure behavior across the XPPen Deco 640 in Chrome ([../testing/device-compatibility.md](../testing/device-compatibility.md)); operation ordering under simulated network jitter; permission-revocation mid-stroke behavior.
+Pointer Events + pressure behavior across the JSK-DP21 in Chrome ([../testing/device-compatibility.md](../testing/device-compatibility.md)); operation ordering under simulated network jitter; permission-revocation mid-stroke behavior.

@@ -55,7 +55,7 @@ Status tags used throughout: `APPROVED`, `PROPOSED`, `OPEN QUESTION`, `DEFERRED`
 ## Testing
 
 - [testing/test-strategy.md](testing/test-strategy.md)
-- [testing/device-compatibility.md](testing/device-compatibility.md) — includes XPPen Deco 640 test plan
+- [testing/device-compatibility.md](testing/device-compatibility.md) — includes the JSK-DP21 teacher-tablet test plan
 - [testing/live-class-acceptance.md](testing/live-class-acceptance.md)
 - [testing/security-tests.md](testing/security-tests.md)
 - [testing/rtc-pilot-plan.md](testing/rtc-pilot-plan.md) — Agora vs LiveKit + whiteboard transport pilot plan

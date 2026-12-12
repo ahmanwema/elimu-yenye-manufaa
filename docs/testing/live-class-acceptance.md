@@ -12,7 +12,7 @@ End-to-end acceptance testing for [../features/live-class.md](../features/live-c
 
 1. Teacher starts a class; a student joins before start, sees a lobby state, then sees live content once started.
 2. Teacher speaks; student hears audio with acceptable latency (target to be set after real network testing — no number invented here).
-3. Teacher writes on the whiteboard using the XPPen Deco 640; a student on a mid-range Android phone (per [device-compatibility.md](device-compatibility.md)) sees the strokes live.
+3. Teacher writes on the whiteboard using the JSK-DP21 tablet (A170); a student on a mid-range Android phone (per [device-compatibility.md](device-compatibility.md)) sees the strokes live.
 4. A late-joining student (after 50+ operations) sees correct current whiteboard state immediately.
 5. Teacher grants a raised-hand student mic + whiteboard write access; that student speaks/writes; teacher revokes; further attempts from that student are rejected server-side.
 6. Teacher switches to correction mode and marks a private correction on a specific student's page; verify no other connected student's client ever receives that operation.

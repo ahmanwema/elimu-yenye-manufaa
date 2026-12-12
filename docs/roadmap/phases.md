@@ -27,7 +27,7 @@ A101–A130, Markaz-only: classes, Primary/Co-Teacher assignments, per-session s
 Recommended minimal scope to validate the core interaction model before building the rest of the platform:
 
 - Basic auth + minimal tenancy (enough to have a teacher account and student accounts joining via invitation link — full curriculum/course structure not required yet).
-- Live Class: teacher audio, whiteboard (write/erase, pressure via XPPen Deco 640), PDF display + annotation, screen share, raise-hand, teacher-controlled student mic grant, text chat, basic attendance.
+- Live Class: teacher audio, whiteboard (write/erase, pen input via the JSK-DP21 tablet, A170), PDF display + annotation, screen share, raise-hand, teacher-controlled student mic grant, text chat, basic attendance.
 - Individual student corrections (private annotation layer) — this is architecturally load-bearing (it shapes the whole recording/broadcast design) and should not be deferred past MVP even though it's a "detail" feature, per [../features/student-corrections.md](../features/student-corrections.md).
 - Recording (Option B storage approach, once approved) + basic replay. *2026-10-05: Option B is now the approved default correction mechanism (A29). Full-session recording is the optional Option C add-on, so whether "basic replay" of a whole class is in Phase 1 depends on open question 18. Consent (A30) applies to any recording in Phase 1.*
 - Minimal student dashboard: just enough to see upcoming/live classes and past recordings — the full dashboard ([../features/student-dashboard.md](../features/student-dashboard.md)) can wait.
@@ -62,4 +62,4 @@ AI-assisted grading (A20); full multi-subject content authoring beyond what's ne
 
 ## Recommended scope for the very first implementation milestone
 
-Within Phase 1, the smallest useful slice is: one teacher, using the XPPen Deco 640 on Windows/Chrome, running a live session with audio + whiteboard (no PDF yet, no recording yet) to two or three test students on different devices — proving the hardware and real-time sync work end-to-end — before adding PDF annotation, private corrections, and recording. This sequencing lets the highest-risk technical unknowns (pointer/pressure support, real-time sync latency) get validated cheaply and early.
+Within Phase 1, the smallest useful slice is: one teacher, using the JSK-DP21 tablet on Windows/Chrome, running a live session with audio + whiteboard (no PDF yet, no recording yet) to two or three test students on different devices — proving the hardware and real-time sync work end-to-end — before adding PDF annotation, private corrections, and recording. This sequencing lets the highest-risk technical unknowns (pointer/pressure support, real-time sync latency) get validated cheaply and early.

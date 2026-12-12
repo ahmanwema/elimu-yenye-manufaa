@@ -23,7 +23,7 @@ Status: **PLAN — written before any test was run (2026-10-13).** Evidence-gath
 - participant state;
 - network quality telemetry;
 - whiteboard op transport (coupled vs independent);
-- XPPen pointer events;
+- teacher-tablet pointer events (JSK-DP21, A170; originally the XPPen Deco 640);
 - **server-side enforcement** of mic control.
 
 **Not evaluated (desk research only):** recording/egress (capabilities and cost from official docs), screen share, PDF, chat, attendance, video.
@@ -35,7 +35,7 @@ Status: **PLAN — written before any test was run (2026-10-13).** Evidence-gath
 | Role | Device | Browser | Status |
 |---|---|---|---|
 | Teacher | Windows laptop/desktop | Chrome (current) | To test (owner) |
-| Teacher input | XPPen Deco 640 (with and without vendor driver) | Chrome | To test **if physically available** (§6) |
+| Teacher input | JSK-DP21 (A170; with and without vendor driver) | Chrome | To test **if physically available** (§6) |
 | Student 1 | Android phone (mid-range, record model) | Chrome | To test |
 | Student 2 | Second Android phone (record model) | Chrome | To test if available |
 | Student 3 | Any second laptop or phone | Chrome | Optional |
@@ -85,12 +85,12 @@ Ops are operation-based (normalized points, pressure, page, seq, timestamp), nev
 | A. RTC data channel (LiveKit only: Agora Web SDK 4.x documents no data-send API) | RTT (ping/pong), seq gaps, out-of-order, bytes, reconnect recovery | Can the server authorize **each** op (A16)? LiveKit data permission is per participant (all-or-nothing), and packets are not persisted for disconnected receivers. |
 | B. Independent: Supabase Realtime broadcast | Same metrics | The pilot uses a public broadcast channel. Production would need private channels with authorization, or a server relay, to satisfy A16. |
 
-## 6. XPPen Deco 640 checklist (owner, if hardware present)
+## 6. Teacher-tablet checklist (JSK-DP21, A170; originally written for the XPPen Deco 640) (owner, if hardware present)
 
 Use the pilot whiteboard as teacher; each stroke logs pointerType, pressure, tilt, event rate.
 
 1. Without the vendor driver (Windows Ink only): draw 5 long strokes and 20 short ones. Record `pointerType`, max pressure, events/sec.
-2. With the official XPPen driver: repeat.
+2. With the official JSK-DP21 driver (if one exists): repeat.
 3. Pressure: light vs heavy strokes. Does `pressure` vary, or stay flat at 0.5/1.0?
 4. Coordinate accuracy: trace the canvas corners, then draw a small circle. Any offset or lag?
 5. Arabic: write a word with tashkīl (e.g. "بِسْمِ") and long joined script. Are diacritics legible on a student phone?

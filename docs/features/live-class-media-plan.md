@@ -77,8 +77,8 @@ changing any of those rules: the database stays the authority, the vendors only 
   the new server-only table `live_whiteboard_strokes` (tenant-scoped, composite FK to the session,
   unique `(session_id, seq)`), each stroke with its timestamp and page number. What happens to the
   board after the session is §6 Q1.
-- **Input:** Pointer Events (mouse, touch, pen with pressure), so an XPPen tablet should work without
-  special code — to be confirmed when the hardware arrives.
+- **Input:** Pointer Events (mouse, touch, pen with pressure), so the JSK-DP21 tablet (A170) should work without
+  special code — to be confirmed by the device test plan (docs/testing/device-compatibility.md).
 
 **Known limits, accepted or to be decided:**
 - Realtime checks the policy when a client **joins** the channel (and on token refresh), not on every
