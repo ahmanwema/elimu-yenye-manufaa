@@ -40,3 +40,17 @@ Status: **PROPOSED test plan, not yet executed.** The teacher tablet is the **JS
 ## Reporting
 
 Log results in a dated addendum below once tests are run. Until then this document is a plan, not a result.
+
+## Results — 2026-12-12, first run (owner's dev PC, no driver)
+
+Setup: JSK-DP21 plugged into the owner's development PC (Windows 11, one monitor 2560×1440, DPR 2), **no vendor driver installed**. Chrome 158. A throwaway Pointer Events page (outside the repo) logged every stroke; the owner drew long, short, pressure-varied and tilted strokes and wrote بِسْمِ اللَّهِ.
+
+- **Recognised without a driver:** Windows lists the device as `HID-compliant pen` (USB VID 28E9, PID 0002) plus a mouse interface. Hover works (the pointer follows the pen above the surface).
+- **`pointerType` is `"pen"`** on all 137 strokes.
+- **Pressure is reported and varies** (up to 105 distinct values in one stroke) but in a **very low range**: the highest value seen was 0.279, a typical stroke peaks around 0.05–0.14. The test page mapped pressure to 1–7 px, so the width change was too small to see; the owner reported "same width however hard I press". A pressure-width feature would need its own scaling (or a driver pressure curve).
+- **Tilt:** effectively not reported (0 on almost every stroke). The owner saw thinner lines when the pen was laid flat and thicker when upright; the log attributes that to lower pressure at a flat angle, not to tilt.
+- **Side buttons / eraser end:** none registered (`button/buttons` was `0/1` on every stroke). Not yet confirmed whether the pen has them.
+- **Report rate:** median ~114 events/s while drawing, up to ~231/s.
+- **Handwriting:** tashkīl landed where intended, but the owner found the handwriting itself hard to control. This is expected on a screenless tablet (eye on the monitor, hand on the tablet) and on a large monitor (a small hand movement covers many pixels); it needs practice and possibly a smaller mapped area. Not yet tested in the live board itself, with a student phone, or on the teacher's PC.
+
+Verdict so far: **usable with the current fixed-width live board, with no driver.** Still to run: Phase 3–4 in the live board with a student phone, and the teacher's own PC.
