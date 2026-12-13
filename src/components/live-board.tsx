@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { boardPages, isInk, pageBindings, type BoardTool } from "@/lib/board-pages";
-import { penInks } from "@/lib/pen-contact";
+import { PEN_GAP_MS, eraserKey, penEraseButton, penInks, penTouching } from "@/lib/pen-contact";
 import { serverNow, syncServerClock } from "@/lib/server-clock";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { boardMaterialPagesAction, sessionMaterialsAction } from "@/server/actions/lesson-materials";
@@ -90,6 +90,8 @@ const ERASER_WIDTH = 0.03;
 const CHUNK_MS = 60;
 const MIN_STEP = 0.0015;
 const MAX_POINTS = 1900;
+/** An eraser line starting this soon after the last one ended continues it (see eraseEnd). */
+const ERASE_JOIN_MS = 150;
 const RESYNC_MS = 15_000;
 const POLL_MS = 3_000;
 const THUMB_MS = 400; // the strip follows a line being drawn a few times a second, not every frame
@@ -185,8 +187,20 @@ export function LiveBoard({
   const drawing = useRef<{ id: string; points: Pt[]; sent: number; chunk: number; timer: ReturnType<typeof setInterval> | null; began: number } | null>(null);
   /** The writing pointer is down on the board (its line may not have started yet: see penInks). */
   const pressed = useRef(false);
+  /** That pointer is a pen pressed with its side (or eraser) button: its lines erase. */
+  const penErasing = useRef(false);
+  /** A pen line whose pressure dipped: when the dip began, and the points held back since (A170). */
+  const dip = useRef<{ since: number; points: Pt[] } | null>(null);
+  /** Where and when the last eraser line ended: Windows lifts a pen whose side button is held for an
+   * instant every few dozen ms, and the next eraser line joins on from here instead of leaving a gap. */
+  const eraseEnd = useRef<{ at: number; p: Pt } | null>(null);
   const frame = useRef<number | null>(null);
   const [tool, setTool] = useState<"PEN" | "HIGHLIGHT" | "ERASER" | "MOVE">("PEN");
+  /** The pen's side button is held: "Eraser" shows as on until it is released (A170). */
+  const [penEraserHeld, setPenEraserHeld] = useState(false);
+  /** The eraser key (E, sent by the tablet's side button through its driver) is held down. */
+  const keyErasing = useRef(false);
+  const [keyEraserHeld, setKeyEraserHeld] = useState(false);
   const [color, setColor] = useState(COLORS[0]);
   const [online, setOnline] = useState(true);
   const [rtStatus, setRtStatus] = useState("connecting");
@@ -522,6 +536,7 @@ export function LiveBoard({
 
   const finish = useCallback(() => {
     const d = drawing.current;
+    dip.current = null;
     if (!d) return;
     if (d.timer) clearInterval(d.timer);
     flush();
@@ -530,14 +545,14 @@ export function LiveBoard({
     if (s) void store(s, d.points, performance.now() - d.began, serverNow());
   }, [flush, store]);
 
-  const point = (e: React.PointerEvent<HTMLCanvasElement>): Pt => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
-  };
+  const toPt = (r: DOMRect, x: number, y: number): Pt => [Math.min(1, Math.max(0, (x - r.left) / r.width)), Math.min(1, Math.max(0, (y - r.top) / r.height))];
+  const point = (e: React.PointerEvent<HTMLCanvasElement>): Pt => toPt(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY);
 
   const begin = (start: Pt) => {
     const id = crypto.randomUUID();
-    const { tool: t, color: c } = toolRef.current;
+    // The pen's side button held down erases, whatever tool is chosen (A170).
+    const t = penErasing.current || keyErasing.current ? "ERASER" : toolRef.current.tool;
+    const c = toolRef.current.color;
     const ink: "PEN" | "ERASER" = t === "ERASER" ? "ERASER" : "PEN";
     const s: Stroke = {
       strokeId: id,
@@ -556,22 +571,25 @@ export function LiveBoard({
   };
 
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingTool || e.button > 0) return;
+    const eraseButton = penEraseButton(e);
+    if (!drawingTool || (e.button > 0 && !eraseButton)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pressed.current = true;
+    penErasing.current = eraseButton;
+    if (eraseButton) setPenEraserHeld(true);
     // A pen touching too lightly waits for real pressure (A170): no stray hairlines.
-    if (penInks(false, e)) begin(point(e));
+    if (!penInks(false, e, erasingNow())) return;
+    const p = point(e);
+    const prev = eraseEnd.current;
+    if (erasingNow() && prev && e.timeStamp - prev.at < ERASE_JOIN_MS) {
+      begin(prev.p);
+      addPoint(p);
+    } else begin(p);
   };
-  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (pressed.current && e.pointerType === "pen") {
-      const inking = drawing.current !== null;
-      const ink = penInks(inking, e);
-      if (!inking && ink) return begin(point(e));
-      if (inking && !ink) return finish(); // lifted (or barely touching): end the line here
-    }
+  const erasingNow = () => penErasing.current || keyErasing.current;
+  const addPoint = (p: Pt) => {
     const d = drawing.current;
     if (!d) return;
-    const p = point(e);
     const last = d.points[d.points.length - 1];
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < MIN_STEP) return;
     d.points.push(p);
@@ -582,10 +600,75 @@ export function LiveBoard({
       begin(p);
     }
   };
-  const onUp = () => {
+  // One pen sample (A170): starts a line at real pressure; while pressure dips, holds its points back
+  // for PEN_GAP_MS and joins them in if it recovers (fast writing does not break), else ends the line
+  // without them (a lifted pen leaves no hairline).
+  const penSample = (e: PointerEvent, p: Pt) => {
+    const erasing = erasingNow();
+    if (!drawing.current) {
+      if (penInks(false, e, erasing)) begin(p);
+      return;
+    }
+    if (penInks(true, e, erasing)) {
+      const held = dip.current;
+      dip.current = null;
+      if (held) for (const q of held.points) addPoint(q);
+      addPoint(p);
+      return;
+    }
+    if (!penTouching(e)) return finish();
+    dip.current ??= { since: e.timeStamp, points: [] };
+    if (e.timeStamp - dip.current.since > PEN_GAP_MS) return finish();
+    dip.current.points.push(p);
+  };
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pressed.current && e.pointerType === "pen") {
+      // A fast hand moves further than one event per frame shows: use every sample the pen sent.
+      const r = e.currentTarget.getBoundingClientRect();
+      const all = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      for (const c of all.length ? all : [e.nativeEvent]) penSample(c, toPt(r, c.clientX, c.clientY));
+      return;
+    }
+    if (drawing.current) addPoint(point(e));
+  };
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drawing.current;
+    const erasing = d && strokes.current.get(d.id)?.tool === "ERASER";
+    eraseEnd.current = erasing ? { at: e.timeStamp, p: d.points[d.points.length - 1] } : null;
     pressed.current = false;
     finish();
+    penErasing.current = false;
+    setPenEraserHeld(false);
   };
+
+  // The eraser key held down erases; released, the chosen tool comes back (A170). A line being
+  // drawn when it changes ends there, and a pen still touching carries on with the other tool.
+  useEffect(() => {
+    if (!canWrite) return;
+    const set = (on: boolean) => {
+      if (keyErasing.current === on) return;
+      keyErasing.current = on;
+      setKeyEraserHeld(on);
+      finish();
+    };
+    const down = (e: KeyboardEvent) => {
+      if (!eraserKey(e)) return;
+      e.preventDefault();
+      set(true);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === "e" || e.key === "E") set(false);
+    };
+    const release = () => set(false);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+    };
+  }, [canWrite, finish]);
 
   // Move the whole class to page n: an earlier one, or count + 1 for a fresh page ("+"), which may
   // show a prepared page.
@@ -809,15 +892,15 @@ export function LiveBoard({
                 className="board-swatch"
                 style={{ background: c }}
                 aria-label={labels.pen}
-                aria-pressed={(tool === "PEN" || (tool === "MOVE" && !currentMaterial)) && color === c}
+                aria-pressed={!penEraserHeld && !keyEraserHeld && (tool === "PEN" || (tool === "MOVE" && !currentMaterial)) && color === c}
                 onClick={() => {
                   setTool("PEN");
                   setColor(c);
                 }}
               />
             ))}
-            <button type="button" className="board-swatch board-highlighter" aria-label={labels.highlighter} title={labels.highlighter} aria-pressed={tool === "HIGHLIGHT"} onClick={() => setTool("HIGHLIGHT")} />
-            <button type="button" className="button button-secondary button-sm" aria-pressed={tool === "ERASER"} onClick={() => setTool("ERASER")}>
+            <button type="button" className="board-swatch board-highlighter" aria-label={labels.highlighter} title={labels.highlighter} aria-pressed={!penEraserHeld && !keyEraserHeld && tool === "HIGHLIGHT"} onClick={() => setTool("HIGHLIGHT")} />
+            <button type="button" className="button button-secondary button-sm" aria-pressed={tool === "ERASER" || penEraserHeld || keyEraserHeld} onClick={() => setTool("ERASER")}>
               {labels.eraser}
             </button>
             {currentMaterial ? (
@@ -899,6 +982,7 @@ export function LiveBoard({
                 onPointerMove={onMove}
                 onPointerUp={onUp}
                 onPointerCancel={onUp}
+                onContextMenu={(e) => e.preventDefault()}
               />
             </div>
           </div>

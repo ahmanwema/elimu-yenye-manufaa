@@ -1753,6 +1753,13 @@ a.start-lesson-button {
   outline: 3px solid var(--accent-primary);
   outline-offset: 2px;
 }
+/* A chosen tool button (Eraser, Move) is filled, so the teacher sees it is on (A170). */
+.board-toolbar .button-secondary[aria-pressed="true"],
+.board-toolbar .button-secondary[aria-pressed="true"]:hover {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--text-on-accent);
+}
 .board-canvas-wrap {
   inline-size: 100%;
   border-radius: var(--radius);
