@@ -730,6 +730,8 @@ export const ar: Dictionary = {
     creditReciter: "التلاوة: {name}",
     tabSurahs: "السور",
     tabJuz: "الأجزاء",
+    tabPages: "الصفحات",
+    tabsLabel: "تصفّح القرآن",
     surahVerses: "{count} آية",
     juzLabel: "الجزء {n}",
     pageLabel: "الصفحة {page}",

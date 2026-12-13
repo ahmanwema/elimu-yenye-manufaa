@@ -729,6 +729,8 @@ export const en = {
     creditReciter: "Recitation: {name}",
     tabSurahs: "Surahs",
     tabJuz: "Juz",
+    tabPages: "Pages",
+    tabsLabel: "Browse the Qur'an",
     surahVerses: "{count} ayahs",
     juzLabel: "Juz {n}",
     pageLabel: "Page {page}",

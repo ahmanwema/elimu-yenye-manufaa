@@ -730,6 +730,8 @@ export const sw: Dictionary = {
     creditReciter: "Kisomo: {name}",
     tabSurahs: "Sura",
     tabJuz: "Juzuu",
+    tabPages: "Kurasa",
+    tabsLabel: "Chagua sehemu ya Qur'ani",
     surahVerses: "Aya {count}",
     juzLabel: "Juzuu {n}",
     pageLabel: "Ukurasa {page}",

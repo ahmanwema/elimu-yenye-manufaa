@@ -113,8 +113,15 @@ describe("who reads", () => {
       [1, true],
       [2, false],
     ]);
+    // The Pages tab: every Mus-haf page, open only where the reader would open it.
+    expect(idx.pages).toHaveLength(604);
+    expect(idx.pages.slice(0, 2)).toEqual([
+      { page: 1, juz: 1, open: true },
+      { page: 2, juz: 2, open: false }, // the fixture starts juz 2 on page 2
+    ]);
     const admin = await quranIndex(db, await as(U.superAdmin));
     expect(admin.surahs.every((s) => s.open)).toBe(true);
+    expect(admin.pages.every((p) => p.open)).toBe(true);
   });
 
   it("fonts: any reader, only synced pages", async () => {

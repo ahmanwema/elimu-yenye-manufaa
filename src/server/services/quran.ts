@@ -176,9 +176,11 @@ export async function authorizeQuranFont(db: PrismaClient, actor: Actor, pageInp
 
 export type SurahEntry = { id: number; nameArabic: string; nameSimple: string; versesCount: number; firstPage: number | null; open: boolean };
 export type JuzEntry = { juz: number; firstPage: number | null; open: boolean };
+/** One Mus-haf page in the index's "Pages" tab: the juz it is listed under (the juz it starts in). */
+export type PageEntry = { page: number; juz: number; open: boolean };
 
 /** The surah and juz lists of the reader. A surah is "open" when its first page is. */
-export async function quranIndex(db: PrismaClient, actor: Actor): Promise<{ surahs: SurahEntry[]; juz: JuzEntry[] }> {
+export async function quranIndex(db: PrismaClient, actor: Actor): Promise<{ surahs: SurahEntry[]; juz: JuzEntry[]; pages: PageEntry[] }> {
   if (!canReadQuran(actor)) throw new AuthorizationError();
   const admin = canManageQuran(actor);
   const [chapters, open, states] = await Promise.all([
@@ -195,7 +197,14 @@ export async function quranIndex(db: PrismaClient, actor: Actor): Promise<{ sura
     return { ...c, firstPage, open: firstPage !== null && (admin || open.has(firstPage)) };
   });
   const juz = [...states.entries()].map(([n, s]) => ({ juz: n, firstPage: s.firstPage, open: s.firstPage !== null && (admin || s.state === "open") }));
-  return { surahs, juz };
+  // A page is listed under the last juz that starts on or before it; it opens like the reader does.
+  const starts = juz.filter((j) => j.firstPage !== null).sort((a, b) => a.firstPage! - b.firstPage!);
+  const pages: PageEntry[] = [];
+  for (let page = 1, k = 0; page <= MUSHAF_PAGES; page++) {
+    while (k + 1 < starts.length && starts[k + 1].firstPage! <= page) k++;
+    pages.push({ page, juz: starts[k]?.juz ?? 1, open: admin || open.has(page) });
+  }
+  return { surahs, juz, pages };
 }
 
 // --- Juz sign-off (Super Admin, A37, A169 B) ----------------------------------------------------
