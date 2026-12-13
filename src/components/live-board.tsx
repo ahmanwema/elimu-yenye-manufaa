@@ -5,6 +5,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { boardPages, isInk, pageBindings, type BoardTool } from "@/lib/board-pages";
 import { PEN_GAP_MS, eraserKey, penEraseButton, penInks, penTouching } from "@/lib/pen-contact";
 import { serverNow, syncServerClock } from "@/lib/server-clock";
+import { tracePath } from "@/lib/smooth-stroke";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { boardMaterialPagesAction, sessionMaterialsAction } from "@/server/actions/lesson-materials";
 import { whiteboardStoreAction, whiteboardStrokesAction } from "@/server/actions/live-class";
@@ -132,8 +133,7 @@ function drawInk(ctx: CanvasRenderingContext2D, W: number, H: number, list: Stro
       ctx.arc(pts[0][0] * W, pts[0][1] * H, ctx.lineWidth / 2, 0, Math.PI * 2);
       ctx.fill();
     } else {
-      ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
-      for (const [x, y] of pts.slice(1)) ctx.lineTo(x * W, y * H);
+      tracePath(ctx, pts, W, H); // smoothed (A170): the stored points are unchanged
       ctx.stroke();
     }
     ctx.restore();

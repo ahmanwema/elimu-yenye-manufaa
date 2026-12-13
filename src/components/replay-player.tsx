@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isInk, pageAfter, pageBindings, type BoardTool } from "@/lib/board-pages";
+import { tracePath } from "@/lib/smooth-stroke";
 
 /**
  * Lesson replay (media plan M6b, A160): the board redraws itself in time with the lesson audio,
@@ -134,8 +135,7 @@ export function ReplayPlayer({
           ctx.arc(pts[0][0] * W, pts[0][1] * H, ctx.lineWidth / 2, 0, Math.PI * 2);
           ctx.fill();
         } else {
-          ctx.moveTo(pts[0][0] * W, pts[0][1] * H);
-          for (const [x, y] of pts.slice(1)) ctx.lineTo(x * W, y * H);
+          tracePath(ctx, pts, W, H); // smoothed (A170): the stored points are unchanged
           ctx.stroke();
         }
         ctx.restore();
