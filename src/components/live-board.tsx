@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { boardPages, isInk, pageBindings, type BoardTool } from "@/lib/board-pages";
+import { penInks } from "@/lib/pen-contact";
 import { serverNow, syncServerClock } from "@/lib/server-clock";
 import { createSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { boardMaterialPagesAction, sessionMaterialsAction } from "@/server/actions/lesson-materials";
@@ -182,6 +183,8 @@ export function LiveBoard({
   const writersRef = useRef(new Set(writers));
   const teachersRef = useRef(new Set(teachers));
   const drawing = useRef<{ id: string; points: Pt[]; sent: number; chunk: number; timer: ReturnType<typeof setInterval> | null; began: number } | null>(null);
+  /** The writing pointer is down on the board (its line may not have started yet: see penInks). */
+  const pressed = useRef(false);
   const frame = useRef<number | null>(null);
   const [tool, setTool] = useState<"PEN" | "HIGHLIGHT" | "ERASER" | "MOVE">("PEN");
   const [color, setColor] = useState(COLORS[0]);
@@ -555,9 +558,17 @@ export function LiveBoard({
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingTool || e.button > 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    begin(point(e));
+    pressed.current = true;
+    // A pen touching too lightly waits for real pressure (A170): no stray hairlines.
+    if (penInks(false, e)) begin(point(e));
   };
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pressed.current && e.pointerType === "pen") {
+      const inking = drawing.current !== null;
+      const ink = penInks(inking, e);
+      if (!inking && ink) return begin(point(e));
+      if (inking && !ink) return finish(); // lifted (or barely touching): end the line here
+    }
     const d = drawing.current;
     if (!d) return;
     const p = point(e);
@@ -571,7 +582,10 @@ export function LiveBoard({
       begin(p);
     }
   };
-  const onUp = () => finish();
+  const onUp = () => {
+    pressed.current = false;
+    finish();
+  };
 
   // Move the whole class to page n: an earlier one, or count + 1 for a fresh page ("+"), which may
   // show a prepared page.
