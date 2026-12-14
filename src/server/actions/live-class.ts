@@ -51,6 +51,7 @@ import { redirect } from "next/navigation";
 import type { Actor } from "@/server/authz/policy";
 import { resolveLocale } from "@/i18n/config";
 import { listWhiteboardStrokes, storeWhiteboardStroke, type StoredStroke } from "@/server/services/whiteboard";
+import { addQuranMark, listQuranMarks, removeQuranMark, setMyQuranPage, turnStudentPage, type HalaqaMark } from "@/server/services/quran-halaqa";
 import { autoStartRecording, beginRecordingChunk, finishRecordingChunk, prepareAutoRecording, recordsLessons } from "@/server/services/session-audio";
 import { createSupabaseObjectStorage } from "@/server/storage/supabase-storage";
 import { getCurrentActor } from "@/server/auth";
@@ -84,13 +85,21 @@ export async function setCapacityLimitsAction(_prev: ActionResult, formData: For
   );
 }
 
-// --- Classes -------------------------------------------------------------------------------
+// --- Classes (shown as courses: one subject and one book, A172) ---------------------------------
+
+/** The subject a form chose: a list key, or the text typed under "another subject". */
+function subjectOf(formData: FormData): string {
+  const chosen = field(formData, "subject")?.trim() ?? "";
+  if (chosen === "other") return field(formData, "subjectOther")?.trim() ?? "";
+  // Qur'an is never chosen in a form: every teacher's halaqa exists already (A172).
+  return chosen === "quran" ? "" : chosen;
+}
 export async function createClassAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
   return runAsActor(async (db, actor) => {
     await createClass(db, actor, {
       tenantId: field(formData, "tenantId"),
       name: field(formData, "name"),
-      subject: optionalText(formData, "subject"),
+      subject: subjectOf(formData) || undefined,
       description: optionalText(formData, "description"),
       primaryTeacherProfileId: field(formData, "primaryTeacherProfileId"),
       enrollmentCapacity: optionalInt(formData, "enrollmentCapacity"),
@@ -106,7 +115,8 @@ export async function updateClassAction(_prev: ActionResult, formData: FormData)
     updateClass(db, actor, {
       classId: field(formData, "classId"),
       name: field(formData, "name"),
-      subject: field(formData, "subject") ?? "",
+      // A Qur'an halaqa's form has no subject field: its subject stays.
+      subject: formData.has("subject") ? subjectOf(formData) : undefined,
       description: field(formData, "description") ?? "",
       enrollmentCapacity: optionalInt(formData, "enrollmentCapacity"),
       liveCapacity: optionalInt(formData, "liveCapacity"),
@@ -156,6 +166,16 @@ export async function enrollStudentAction(_prev: ActionResult, formData: FormDat
       studentProfileId: field(formData, "studentProfileId"),
       overrideReason: optionalText(formData, "overrideReason"),
     });
+  });
+}
+
+/** A172: assign several students to a course at once (each enrollment is checked on its own). */
+export async function enrollStudentsAction(_prev: ActionResult, formData: FormData): Promise<ActionResult> {
+  return runAsActor(async (db, actor) => {
+    const classId = field(formData, "classId");
+    const ids = formData.getAll("studentProfileId").filter((v): v is string => typeof v === "string").slice(0, 200);
+    if (ids.length === 0) throw new DomainError("invalid_input");
+    for (const studentProfileId of ids) await enrollStudent(db, actor, { classId, studentProfileId });
   });
 }
 
@@ -439,6 +459,50 @@ async function asActorQuiet<T>(fn: (db: PrismaClient, actor: Actor) => Promise<T
   } catch (error) {
     return { status: "error", code: toResultCode(error) };
   }
+}
+
+// --- Live Qur'an halaqa (A171) ---------------------------------------------------------------------
+// Called by the halaqa screen while it runs (no page refresh). Each service authorizes the actor.
+
+/** The teacher attends to a student: that student's mic opens (handoff from the previous one, A138). */
+export async function halaqaAttendAction(participantId: unknown): Promise<ActionResult> {
+  return asActorQuiet(async (db, actor) => {
+    try {
+      await grantMic(db, actor, { participantId });
+    } catch (error) {
+      // Already attending to this student: nothing to change.
+      if (!(error instanceof DomainError && error.code === "conflict")) throw error;
+    }
+    await syncAudio(db, await sessionIdOfParticipant(db, participantId as string));
+  });
+}
+
+/** The teacher stops attending: the student's mic closes. */
+export async function halaqaReleaseAction(participantId: unknown): Promise<ActionResult> {
+  return asActorQuiet(async (db, actor) => {
+    await revokeMic(db, actor, { participantId });
+    await syncAudio(db, await sessionIdOfParticipant(db, participantId as string));
+  });
+}
+
+export async function halaqaSetPageAction(input: unknown): Promise<ActionResult<{ page: number }>> {
+  return asActorQuiet((db, actor) => setMyQuranPage(db, actor, input));
+}
+
+export async function halaqaTurnPageAction(input: unknown): Promise<ActionResult<{ profileId: string; page: number }>> {
+  return asActorQuiet((db, actor) => turnStudentPage(db, actor, input));
+}
+
+export async function quranMarkAddAction(input: unknown): Promise<ActionResult<HalaqaMark>> {
+  return asActorQuiet((db, actor) => addQuranMark(db, actor, input));
+}
+
+export async function quranMarkRemoveAction(input: unknown): Promise<ActionResult<{ studentProfileId: string; page: number }>> {
+  return asActorQuiet((db, actor) => removeQuranMark(db, actor, input));
+}
+
+export async function quranMarksAction(input: unknown): Promise<ActionResult<HalaqaMark[]>> {
+  return asActorQuiet((db, actor) => listQuranMarks(db, actor, input));
 }
 
 export async function whiteboardStoreAction(input: unknown): Promise<ActionResult<{ seq: number; page: number; materialPageId: string | null }>> {

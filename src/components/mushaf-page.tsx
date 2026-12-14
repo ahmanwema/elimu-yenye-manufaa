@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { inPiece, mushafPaletteName, mushafPaletteRule, type LayoutWord, type WordRef } from "@/lib/quran-layout";
 
 // One Mus-haf page drawn from the synced layout (stage Q1, A168): 15 lines, each word a glyph of
@@ -86,6 +86,7 @@ export function MushafPage({
   onWordClick,
   selectable,
   selected,
+  children,
 }: {
   data: MushafPageData;
   zoom?: number;
@@ -97,6 +98,8 @@ export function MushafPage({
   /** Only words of this surah can be chosen (piece editor). */
   selectable?: number;
   selected?: { chapter: number; ref: WordRef } | null;
+  /** Drawn over the sheet (the halaqa's mistake marks): positioned in the sheet's own box. */
+  children?: ReactNode;
 }) {
   const ready = useFont(data.fontUrl);
   const bismillahReady = useFont(data.bismillah?.fontUrl ?? null);
@@ -193,6 +196,7 @@ export function MushafPage({
                 </div>
               );
             })}
+        {children}
       </div>
       <p className="mushaf-number">{data.page.toLocaleString("ar-EG")}</p>
     </div>

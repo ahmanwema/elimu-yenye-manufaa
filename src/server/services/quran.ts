@@ -56,6 +56,14 @@ async function isPageOpen(db: Db, page: { juzFirst: number | null; juzLast: numb
   return true;
 }
 
+/** May this person open this page: the Super Admin always, anyone else once its juz are open. */
+export async function canOpenQuranPage(db: Db, actor: Actor | null, page: number): Promise<boolean> {
+  if (!Number.isInteger(page) || page < 1 || page > MUSHAF_PAGES) return false;
+  if (actor && canManageQuran(actor)) return true;
+  const asset = await db.quranPageAsset.findUnique({ where: { pageNumber: page }, select: { juzFirst: true, juzLast: true, fontSha256: true, layoutSha256: true } });
+  return asset ? isPageOpen(db, asset) : false;
+}
+
 /** The state of every juz: open, changed since its sign-off, never signed, or not fully synced. */
 export async function juzStates(db: Db, preloaded?: AssetHash[]): Promise<Map<number, { state: JuzState; signoffId: string | null; signedAt: Date | null; signedById: string | null; firstPage: number | null; pages: number }>> {
   const [assets, rows] = await Promise.all([

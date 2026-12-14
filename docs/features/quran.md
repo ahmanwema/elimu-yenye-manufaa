@@ -189,6 +189,8 @@ This follows from answer Q-2. It is a deliberate change to A65's scope, applied 
 
 ### Live Qur'an darsa with private marks (stage Q3)
 
+> **2026-12-13 (A171):** a **group halaqa in a Markaz class** is built first: one teacher, a card per student, each student on their own page, everyone hears the reader. Plan: [quran-live-plan.md](quran-live-plan.md). The one-to-one lesson below stays for the platform Qur'an teacher (later).
+
 - This is a **one-to-one** Live lesson of the kind **QURAN**, between a student and their active Qur'an teacher. **Only that teacher starts it.**
 - It reuses Live's rooms, presence and audio.
 - The student and the teacher see the same Mus-haf page. The teacher turns the pages.

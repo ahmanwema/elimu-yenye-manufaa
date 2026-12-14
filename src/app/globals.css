@@ -2531,3 +2531,264 @@ button.mushaf-word:focus-visible {
   inline-size: 100%;
   font-family: var(--font-arabic);
 }
+
+/* --- Live Qur'an halaqa (A171) ------------------------------------------------------------------ */
+.halaqa-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--space-3);
+}
+.halaqa-card {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  inline-size: 100%;
+  padding: var(--space-2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-raised, transparent);
+  cursor: pointer;
+}
+.halaqa-card:hover,
+.halaqa-card:focus-visible {
+  border-color: var(--accent-primary);
+}
+.halaqa-card.is-listening {
+  border-color: var(--accent-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-success) 35%, transparent);
+}
+.halaqa-card.is-away .halaqa-thumb {
+  opacity: 0.55;
+}
+/* A small Mus-haf page: the page is drawn in container units, so it simply follows the card. */
+.halaqa-thumb {
+  display: block;
+  block-size: 15rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius) / 2);
+  pointer-events: none;
+}
+.halaqa-thumb .mushaf {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.halaqa-thumb .mushaf-number {
+  display: none;
+}
+.halaqa-thumb-empty {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  padding: var(--space-2);
+  text-align: center;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--border) 25%, transparent);
+}
+.halaqa-caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.halaqa-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.halaqa-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+.halaqa-dot {
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  opacity: 0.5;
+}
+.halaqa-dot.is-on {
+  background: var(--accent-success);
+  opacity: 1;
+}
+.halaqa-focus-head,
+.halaqa-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+.halaqa-tools {
+  display: inline-flex;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+.halaqa-tools .button[aria-pressed="true"] {
+  background: var(--accent-primary);
+  color: #111;
+  border-color: var(--accent-primary);
+}
+.halaqa-listening {
+  font-weight: 600;
+  border-color: var(--accent-success);
+  background: color-mix(in srgb, var(--accent-success) 15%, transparent);
+}
+.halaqa-page .mushaf-sheet {
+  position: relative;
+}
+/* Marks: drawn over the 15 lines in the sheet's own box, so they sit on the same words on every screen. */
+.halaqa-marks {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.halaqa-marks.is-drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+/* Removing: thicker marks, easy to hit with a finger or a pen. */
+.halaqa-marks.is-removing .halaqa-mark {
+  pointer-events: stroke;
+  cursor: pointer;
+  stroke-width: 9px;
+  opacity: 0.75;
+}
+.halaqa-mark {
+  fill: none;
+  stroke: #d0262f;
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+.halaqa-mark.is-ghost {
+  stroke-dasharray: 6 4;
+  opacity: 0.8;
+}
+.halaqa-mark.is-removable:hover {
+  stroke-width: 6px;
+  opacity: 0.7;
+}
+
+/* A172: "another subject" asks for its name only while it is chosen. */
+.subject-field {
+  display: contents;
+}
+.subject-field:not(:has(option[value="other"]:checked)) .subject-other {
+  display: none;
+}
+.subject-other {
+  display: contents;
+}
+
+/* A172: the courses on the Markaz page, each with its own steps. */
+.courses-head {
+  justify-content: space-between;
+  align-items: center;
+}
+.course-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.course-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.course-main {
+  display: grid;
+  gap: var(--space-1);
+}
+.course-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+.course-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.course-assign > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.course-assign > summary::-webkit-details-marker {
+  display: none;
+}
+.course-assign[open] {
+  flex-basis: 100%;
+}
+.course-assign form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+.course-students {
+  display: grid;
+  gap: var(--space-2);
+  flex-basis: 100%;
+}
+.course-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  font-size: 0.9rem;
+}
+.student-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.student-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: 0.15rem;
+  padding-inline: 0.7rem 0.2rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted, #f4f6f8);
+}
+.student-chip form {
+  display: inline-flex;
+}
+.student-chip .button {
+  min-block-size: 0;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  line-height: 1;
+}
+.pick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-1) var(--space-3);
+  flex-basis: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.pick-list label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}

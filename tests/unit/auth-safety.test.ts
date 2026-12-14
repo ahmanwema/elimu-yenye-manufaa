@@ -113,6 +113,7 @@ describe("server action surface", () => {
       "addScheduleAction",
       "endScheduleAction",
       "enrollStudentAction",
+      "enrollStudentsAction",
       "admitFromWaitlistAction",
       "endEnrollmentAction",
       "extendGraceAction",
@@ -128,6 +129,13 @@ describe("server action surface", () => {
       "assignSubstituteAction",
       "joinSessionAction",
       "audioTokenAction",
+      "halaqaAttendAction",
+      "halaqaReleaseAction",
+      "halaqaSetPageAction",
+      "halaqaTurnPageAction",
+      "quranMarkAddAction",
+      "quranMarkRemoveAction",
+      "quranMarksAction",
       "whiteboardStoreAction",
       "whiteboardStrokesAction",
       "recordingChunkBeginAction",
@@ -165,6 +173,7 @@ describe("server action surface", () => {
     // is reachable only through the secret-protected cron route, NEVER as an action.
     "quran.ts": [
       "quranPageAction",
+      "quranSurahsAction",
       "studyChapterAction",
       "recordStudyPositionAction",
       "syncQuranNowAction",
@@ -205,10 +214,11 @@ describe("server action surface", () => {
       const source = readFileSync(file, "utf8");
       expect(source, file).not.toMatch(/from ["'][^"']*agora[^"']*["']/i);
       expect(source, file).not.toMatch(/from ["'][^"']*pilot\//);
-      // Supabase Realtime only in the board component, and only on a PRIVATE channel (Realtime
-      // Authorization, app.live_whiteboard_access), never the pilot's public broadcast channel.
+      // Supabase Realtime only in the board and the Qur'an halaqa (A171), and only on a PRIVATE
+      // channel (Realtime Authorization: app.live_whiteboard_access, app.live_quran_access), never
+      // the pilot's public broadcast channel.
       if (/\.channel\(/.test(source)) {
-        expect(relative(process.cwd(), file).replaceAll("\\", "/"), file).toBe("src/components/live-board.tsx");
+        expect(["src/components/live-board.tsx", "src/components/quran-halaqa.tsx"], file).toContain(relative(process.cwd(), file).replaceAll("\\", "/"));
         expect(source).toMatch(/private: true/);
       }
       if (/from ["']livekit-server-sdk["']/.test(source)) serverSdkImporters.push(relative(process.cwd(), file).replaceAll("\\", "/"));

@@ -36,6 +36,8 @@ export async function prepareAutoRecording(db: PrismaClient, actor: Actor, sessi
   const { session, ctx } = await loadSessionContext(db, sessionId);
   if (!canStartOrEndSession(actor, ctx)) throw new AuthorizationError();
   if ((await getOptionCStatus(db, session.tenantId)) !== "ENABLED") return false;
+  // A171: a Qur'an lesson is never recorded.
+  if (session.class.kind === "QURAN") return false;
   if (!session.recordingEnabled && session.status === "SCHEDULED") {
     await db.liveSession.update({ where: { id: session.id }, data: { recordingEnabled: true } });
   }

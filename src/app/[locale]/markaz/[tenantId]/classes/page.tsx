@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SubjectField } from "@/components/subject-field";
+import { subjectLabel } from "@/lib/subjects";
 import { ActionForm } from "@/components/action-form";
 import { format } from "@/i18n/dictionaries";
 import { getDictionary, getLocale } from "@/i18n/server";
@@ -12,6 +14,7 @@ import { getDb } from "@/server/db";
 import { getTenant } from "@/server/data/tenants";
 import { getTenantClassSettings, listActiveTeachers, listClasses } from "@/server/services/classes";
 import { listPaymentSubmissions } from "@/server/services/enrollments";
+import { ensureMarkazHalaqas } from "@/server/services/quran-halaqa";
 import { timeZoneOptions } from "@/lib/timezone";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,6 +46,8 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
   let classes;
   try {
     tenant = await getTenant(db, actor, tenantId);
+    // A172: every teacher's Qur'an halaqa is listed here, so the administrator can assign its students.
+    await ensureMarkazHalaqas(db, actor, tenantId);
     classes = await listClasses(db, actor, tenantId);
   } catch (error) {
     if (error instanceof AuthorizationError) return <p role="alert">{dict.markaz.notAllowed}</p>;
@@ -87,7 +92,8 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
               return (
                 <li key={c.id} className="card class-card">
                   <div className="row">
-                    <span className="badge">{c.subject ?? l.classesTitle}</span>
+                    <span className="badge">{subjectLabel(c.subject, l.subjects) ?? l.classesTitle}</span>
+                    {c.kind === "QURAN" ? <span className="badge badge-accent">{l.quranClassBadge}</span> : null}
                     {c.status === "ARCHIVED" ? <span className="badge badge-warning">{l.archivedLabel}</span> : null}
                   </div>
                   <h3 className="card-title">
@@ -124,10 +130,10 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
           ) : (
             <ActionForm action={createClassAction} submitLabel={l.createClass} pendingLabel={dict.common.loading} messages={dict.results}>
               <input type="hidden" name="tenantId" value={tenant.id} />
+              {/* A172: a course is a subject (from the list) and one book. */}
+              <SubjectField id="subject" labels={l} />
               <label htmlFor="className">{l.className}</label>
               <input id="className" name="name" maxLength={200} required />
-              <label htmlFor="subject">{l.subject}</label>
-              <input id="subject" name="subject" maxLength={200} />
               <label htmlFor="description">{l.description}</label>
               <textarea id="description" name="description" maxLength={2000} rows={2} />
               <label htmlFor="primary">{l.primaryTeacher}</label>

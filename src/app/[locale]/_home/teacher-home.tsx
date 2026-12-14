@@ -1,5 +1,6 @@
 import { Icon } from "@/components/icons";
 import { format, type Dictionary } from "@/i18n/dictionaries";
+import { subjectLabel } from "@/lib/subjects";
 import type { Locale } from "@/i18n/config";
 import { upcomingSessions, sessionTone } from "@/lib/teacher-dashboard";
 import { AuthorizationError, hasActiveRole, type Actor } from "@/server/authz/policy";
@@ -135,7 +136,7 @@ export async function TeacherHome({ locale, dict, actor }: { locale: Locale; dic
                       <td>
                         <a href={classHref(o.class)}>{o.class.name}</a>
                       </td>
-                      <td>{o.class.subject ? <span className="badge">{o.class.subject}</span> : null}</td>
+                      <td>{o.class.subject ? <span className="badge">{subjectLabel(o.class.subject, l.subjects)}</span> : null}</td>
                       <td>{l.teacherRoles[mine.role]}</td>
                       <td>
                         {o.class.effectiveEnrollmentCapacity

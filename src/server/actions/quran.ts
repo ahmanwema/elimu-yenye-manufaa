@@ -3,7 +3,7 @@
 import type { ActionResult } from "@/lib/action-result";
 import { isQuranFoundationConfigured } from "@/env";
 import { createQuranFoundationClient } from "@/server/quran/qf-client";
-import { getQuranPage, revokeJuzSignoff, signOffJuz, type QuranPageResult } from "@/server/services/quran";
+import { getQuranPage, quranIndex, revokeJuzSignoff, signOffJuz, type QuranPageResult, type SurahEntry } from "@/server/services/quran";
 import {
   addPiece,
   createReciter,
@@ -31,6 +31,11 @@ import { field, runAsActor, runAsActorQuiet } from "./run";
 /** Reader: one Mus-haf page, behind the juz sign-off gate. */
 export async function quranPageAction(page: number): Promise<ActionResult<QuranPageResult>> {
   return runAsActorQuiet((db, actor) => getQuranPage(db, actor, page));
+}
+
+/** The surah list with first pages (which are open), for choosing a page in a live halaqa (A171). */
+export async function quranSurahsAction(): Promise<ActionResult<SurahEntry[]>> {
+  return runAsActorQuiet(async (db, actor) => (await quranIndex(db, actor)).surahs);
 }
 
 /** Self-study: a surah's pieces for a reciter, and where this person stopped. */

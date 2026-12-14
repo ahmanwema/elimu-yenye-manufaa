@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { subjectLabel } from "@/lib/subjects";
 import { Landing } from "./_home/landing";
 import { ParentHome } from "./_home/parent-home";
 import { TeacherHome } from "./_home/teacher-home";
@@ -168,7 +169,7 @@ async function StudentHome({ locale, dict, actor }: { locale: Locale; dict: Dict
               <div className="card next-class">
                 <div className="row">
                   {next.status === "LIVE" ? <span className="badge badge-danger">● {d.liveNow}</span> : null}
-                  {next.cls.subject ? <span className="badge">{next.cls.subject}</span> : null}
+                  {next.cls.subject ? <span className="badge">{subjectLabel(next.cls.subject, dict.live.subjects)}</span> : null}
                 </div>
                 <h3 className="card-title">{next.title ?? next.cls.name}</h3>
                 {next.title ? <p className="muted">{next.cls.name}</p> : null}
@@ -203,7 +204,7 @@ async function StudentHome({ locale, dict, actor }: { locale: Locale; dict: Dict
                   return (
                     <li key={o.class.id} className="card class-card">
                       <div className="row">
-                        <span className="badge">{o.class.subject ?? l.classesTitle}</span>
+                        <span className="badge">{subjectLabel(o.class.subject, dict.live.subjects) ?? l.classesTitle}</span>
                         <span className={`badge badge-${enrollmentTone(enrollment.effectiveStatus)}`}>
                           {l.enrollmentStates[enrollment.effectiveStatus]}
                         </span>

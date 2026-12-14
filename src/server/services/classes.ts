@@ -88,6 +88,8 @@ const createSchema = z.object({
   liveCapacity: capacityInput,
   /** A159: every ACTIVE student of the Markaz is enrolled automatically. Default closed here; the form defaults it on. */
   openToMarkaz: z.boolean().optional(),
+  /** A171: a Qur'an class's lessons open as a halaqa and are never recorded. */
+  kind: z.enum(["GENERAL", "QURAN"]).optional(),
 });
 
 /** A Markaz Admin creates a class WITH its Primary Teacher (exactly one, A103). */
@@ -115,6 +117,7 @@ export async function createClass(db: PrismaClient, actor: Actor, input: unknown
         enrollmentCapacity,
         paymentRequired: d.paymentRequired ?? false,
         openToMarkaz: d.openToMarkaz ?? false,
+        kind: d.kind ?? "GENERAL",
         liveCapacity,
         createdById: actor.profileId,
         createdAt: now,
@@ -150,6 +153,7 @@ const updateSchema = z.object({
   liveCapacity: capacityInput,
   paymentRequired: z.boolean().optional(),
   openToMarkaz: z.boolean().optional(),
+  kind: z.enum(["GENERAL", "QURAN"]).optional(),
 });
 
 /**
@@ -172,7 +176,14 @@ export async function updateClass(db: PrismaClient, actor: Actor, input: unknown
     throw new DomainError("limit_exceeded");
   }
   const now = options.now ?? new Date();
+  const toQuran = d.kind === "QURAN" && cls.kind !== "QURAN";
+  // A171: the kind changes only between lessons (a live lesson keeps the layout it started with).
+  if (d.kind !== undefined && d.kind !== cls.kind && (await db.liveSession.count({ where: { classId: cls.id, status: "LIVE" } })) > 0) {
+    throw new DomainError("invalid_state");
+  }
   await db.$transaction(async (tx) => {
+    // A Qur'an lesson is never recorded: planned lessons of the class stop being recording-enabled.
+    if (toQuran) await tx.liveSession.updateMany({ where: { classId: cls.id, status: "SCHEDULED", recordingEnabled: true }, data: { recordingEnabled: false } });
     await tx.class.update({
       where: { id: cls.id },
       data: {
@@ -182,6 +193,7 @@ export async function updateClass(db: PrismaClient, actor: Actor, input: unknown
         enrollmentCapacity,
         ...(d.paymentRequired !== undefined ? { paymentRequired: d.paymentRequired } : {}),
         ...(d.openToMarkaz !== undefined ? { openToMarkaz: d.openToMarkaz } : {}),
+        ...(d.kind !== undefined ? { kind: d.kind } : {}),
         liveCapacity,
         updatedAt: now,
       },
@@ -192,7 +204,7 @@ export async function updateClass(db: PrismaClient, actor: Actor, input: unknown
       action: "CLASS_UPDATED",
       targetType: "CLASS",
       targetId: cls.id,
-      metadata: { enrollmentCapacity, liveCapacity, paymentRequired: d.paymentRequired ?? cls.paymentRequired, openToMarkaz: d.openToMarkaz ?? cls.openToMarkaz },
+      metadata: { enrollmentCapacity, liveCapacity, paymentRequired: d.paymentRequired ?? cls.paymentRequired, openToMarkaz: d.openToMarkaz ?? cls.openToMarkaz, kind: d.kind ?? cls.kind },
       now,
     });
   });
@@ -419,6 +431,7 @@ export async function listClasses(db: PrismaClient, actor: Actor, tenantId: unkn
       id: true,
       name: true,
       subject: true,
+      kind: true,
       status: true,
       enrollmentCapacity: true,
       liveCapacity: true,
@@ -427,6 +440,25 @@ export async function listClasses(db: PrismaClient, actor: Actor, tenantId: unkn
     },
     orderBy: [{ status: "asc" }, { name: "asc" }],
   });
+}
+
+/**
+ * A172: who is in each course of a Markaz (open enrollments), for assigning students on the Markaz
+ * page. Only for its administrator (every course) and its teachers (their own courses).
+ */
+export type CourseEnrollee = { enrollmentId: string; studentProfileId: string; name: string | null; status: string };
+export async function courseEnrollees(db: PrismaClient, actor: Actor, tenantId: unknown): Promise<Record<string, CourseEnrollee[]>> {
+  if (!isValidId(tenantId)) throw new AuthorizationError();
+  if (!hasActiveRole(actor, tenantId, "MARKAZ_ADMIN") && !hasActiveRole(actor, tenantId, "TEACHER")) throw new AuthorizationError();
+  const visible = (await listClasses(db, actor, tenantId)).map((c) => c.id);
+  const rows = await db.classEnrollment.findMany({
+    where: { classId: { in: visible }, status: { not: "ENDED" } },
+    select: { id: true, classId: true, studentProfileId: true, status: true, student: { select: { profile: { select: { displayName: true } } } } },
+    orderBy: { enrolledAt: "asc" },
+  });
+  const out: Record<string, CourseEnrollee[]> = Object.fromEntries(visible.map((id) => [id, []]));
+  for (const r of rows) out[r.classId].push({ enrollmentId: r.id, studentProfileId: r.studentProfileId, name: r.student.profile.displayName, status: r.status });
+  return out;
 }
 
 /**
@@ -503,6 +535,7 @@ export async function getClassOverview(db: PrismaClient, actor: Actor, classId: 
       tenantId: cls.tenantId,
       name: cls.name,
       subject: cls.subject,
+      kind: cls.kind,
       description: cls.description,
       status: cls.status,
       enrollmentCapacity: cls.enrollmentCapacity,

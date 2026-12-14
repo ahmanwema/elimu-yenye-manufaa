@@ -116,7 +116,8 @@ export async function createScheduledSession(db: PrismaClient, actor: Actor, inp
         title: d.title || null,
         scheduledStartAt: start,
         scheduledEndAt: end,
-        recordingEnabled: d.recordingEnabled ?? false,
+        // A171: a Qur'an lesson is never recorded (also a database trigger).
+        recordingEnabled: cls.kind === "QURAN" ? false : (d.recordingEnabled ?? false),
         createdById: actor.profileId,
         createdAt: now,
       },
@@ -195,8 +196,10 @@ export async function startAdHocSession(db: PrismaClient, actor: Actor, input: u
   const cls = await loadClassContext(db, d.classId);
   if (!canCreateSession(actor, cls)) throw new AuthorizationError();
   if (cls.status !== "ACTIVE") throw new DomainError("invalid_state");
+  // A171: a Qur'an lesson is never recorded, even in an Option C Markaz (also a database trigger).
+  const recordingEnabled = cls.kind === "QURAN" ? false : (d.recordingEnabled ?? false);
   // A123 (1): a recording-enabled session needs Option C when it begins.
-  if (d.recordingEnabled) await requireOptionCEnabled(db, cls.tenantId);
+  if (recordingEnabled) await requireOptionCEnabled(db, cls.tenantId);
   const now = options.now ?? new Date();
   const end = new Date(now.getTime() + (d.durationMinutes ?? DEFAULT_AD_HOC_DURATION_MINUTES) * MINUTE);
   const materialId = d.materialId ? await requireLessonBook(db, cls.id, d.materialId) : null;
@@ -213,7 +216,7 @@ export async function startAdHocSession(db: PrismaClient, actor: Actor, input: u
           title: d.title || null,
           scheduledStartAt: now,
           scheduledEndAt: end,
-          recordingEnabled: d.recordingEnabled ?? false,
+          recordingEnabled,
           createdById: actor.profileId,
           createdAt: now,
           actualStartAt: now,
@@ -1063,6 +1066,8 @@ export async function getLiveSessionView(db: PrismaClient, actor: Actor, session
       classId: session.classId,
       tenantId: session.tenantId,
       className: session.class.name,
+      /** A171: a QURAN class's lesson is the halaqa. */
+      classKind: session.class.kind,
       title: session.title,
       kind: session.kind,
       status: session.status,

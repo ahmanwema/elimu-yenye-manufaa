@@ -49,6 +49,9 @@ model Profile {
   quranRecitersCreated         QuranReciter[]
   quranPiecesCreated           QuranAudioPiece[]
   quranStudyPositions          QuranStudyPosition[]
+  quranMarksReceived           QuranMark[]                     @relation("QuranMarkStudent")
+  quranMarksMade               QuranMark[]                     @relation("QuranMarkAuthor")
+  quranMarksRemoved            QuranMark[]                     @relation("QuranMarkRemover")
 
   @@map("profiles")
 }
@@ -937,6 +940,12 @@ enum ClassStatus {
 }
 
 /// A persistent class of one Markaz (A102). Capacities count STUDENTS only (A109).
+/// A171: what a class's live lesson shows. GENERAL: the whiteboard. QURAN: the halaqa.
+enum ClassKind {
+  GENERAL
+  QURAN
+}
+
 model Class {
   id                 String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId           String      @map("tenant_id") @db.Uuid
@@ -955,6 +964,8 @@ model Class {
   openToMarkaz       Boolean     @default(false) @map("open_to_markaz")
   /// Live concurrent student capacity. Same rules.
   liveCapacity       Int?        @map("live_capacity")
+  /// A171: a QURAN class's lessons open as a halaqa (Mus-haf cards, private mistake marks) and are never recorded.
+  kind               ClassKind   @default(GENERAL)
   createdById        String      @map("created_by_id") @db.Uuid
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1209,6 +1220,7 @@ model LiveSession {
   chatMessages      LiveChatMessage[]
   whiteboardStrokes LiveWhiteboardStroke[]
   recordings        Recording[]
+  quranMarks        QuranMark[]
 
   @@unique([id, tenantId])
   @@unique([id, classId, tenantId])
@@ -1251,6 +1263,10 @@ model LiveSessionParticipant {
   whiteboardGrantedById String?             @map("whiteboard_granted_by_id") @db.Uuid
   removedAt             DateTime?           @map("removed_at") @db.Timestamptz(6)
   removedById           String?             @map("removed_by_id") @db.Uuid
+  /// A171, QURAN lessons: the Mus-haf page this student has open (1..604), set by the student or
+  /// turned by a teacher attending to them.
+  quranPage             Int?                @map("quran_page")
+  quranPageAt           DateTime?           @map("quran_page_at") @db.Timestamptz(6)
 
   session     LiveSession             @relation(fields: [sessionId, tenantId], references: [id, tenantId], onDelete: Restrict)
   profile     Profile                 @relation(fields: [profileId], references: [id], onDelete: Restrict)
@@ -1759,4 +1775,39 @@ model QuranStudyPosition {
   @@unique([profileId, reciterId, chapterId])
   @@index([profileId, updatedAt])
   @@map("quran_study_positions")
+}
+
+/// A171: one mistake a teacher marked on a student's Mus-haf page in a QURAN lesson. Private to
+/// the student, the class's teachers, the Markaz Admin and the student's guardian (never another
+/// student). Removing a mark keeps the row (deleted_at) and stops counting it. Server-only.
+enum QuranMarkShape {
+  /// Under a word.
+  LINE
+  /// Around a word: an ellipse inside the box of its two points.
+  CIRCLE
+}
+
+model QuranMark {
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  classId          String         @map("class_id") @db.Uuid
+  sessionId        String         @map("session_id") @db.Uuid
+  studentProfileId String         @map("student_profile_id") @db.Uuid
+  page             Int
+  shape            QuranMarkShape
+  /// [[x, y], [x, y]] in 0..1 of the Mus-haf sheet (the page layout is fixed: same place on every screen).
+  points           Json
+  createdById      String         @map("created_by_id") @db.Uuid
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  deletedById      String?        @map("deleted_by_id") @db.Uuid
+
+  session   LiveSession @relation(fields: [sessionId, classId, tenantId], references: [id, classId, tenantId], onDelete: Restrict)
+  student   Profile     @relation("QuranMarkStudent", fields: [studentProfileId], references: [id], onDelete: Restrict)
+  createdBy Profile     @relation("QuranMarkAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  deletedBy Profile?    @relation("QuranMarkRemover", fields: [deletedById], references: [id], onDelete: Restrict)
+
+  @@index([sessionId, studentProfileId, page])
+  @@index([studentProfileId, page])
+  @@map("quran_marks")
 }

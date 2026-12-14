@@ -7,6 +7,7 @@ import { LiveAudio } from "@/components/live-audio";
 import { LiveAutoJoin } from "@/components/live-auto-join";
 import { LiveBoard } from "@/components/live-board";
 import { LiveRefresh } from "@/components/live-refresh";
+import { QuranHalaqa } from "@/components/quran-halaqa";
 import { isLiveKitConfigured } from "@/env";
 import { format } from "@/i18n/dictionaries";
 import { getDictionary, getLocale } from "@/i18n/server";
@@ -94,6 +95,8 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
     // Asking to speak first (earliest first), then the rest.
     .sort((a, b) => (a.handRaisedAt?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.handRaisedAt?.getTime() ?? Number.MAX_SAFE_INTEGER));
   const live = session.status === "LIVE";
+  // A171: a lesson of a Qur'an class is the halaqa (cards, each student's own page, private marks).
+  const halaqa = session.classKind === "QURAN";
   const needsJoin = canJoin && thisDevice === null && (live || session.waitingRoomOpen);
   const canAskToSpeak = isStudent && live && thisDevice?.mode === "PRIMARY" && me?.admission === "ADMITTED";
   // Board (M3): everyone who has joined sees it; a teaching role writes from its primary device,
@@ -101,11 +104,11 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
   const onPrimary = live && thisDevice?.mode === "PRIMARY" && !me?.removedAt;
   const boardWrite = Boolean(onPrimary && (can.authorWhiteboard || (isStudent && me?.admission === "ADMITTED" && me?.whiteboardGrantedAt)));
   const boardTurn = Boolean(onPrimary && can.authorWhiteboard);
-  const writers = live && thisDevice ? await whiteboardWriters(db, session.id) : [];
-  const teachers = live && thisDevice ? await whiteboardTeachers(db, session.id) : [];
+  const writers = live && thisDevice && !halaqa ? await whiteboardWriters(db, session.id) : [];
+  const teachers = live && thisDevice && !halaqa ? await whiteboardTeachers(db, session.id) : [];
   // Prepared pages (A163) come with the page: asked for from the browser, they waited behind the
   // other calls of joining (one browser's server actions run one at a time).
-  const boardShown = live && thisDevice && !me?.removedAt;
+  const boardShown = live && thisDevice && !me?.removedAt && !halaqa;
   const shownMaterialPages = boardShown ? await boardMaterialPages(db, session.id) : [];
   // (A writer the service does not count as teaching simply gets no library: never a failed page.)
   const library = boardShown && boardTurn ? await sessionMaterials(db, actor, session.id).catch(() => null) : null;
@@ -147,6 +150,16 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
       {needsJoin ? <LiveAutoJoin sessionId={session.id} joiningLabel={l.joiningClass} retryLabel={l.retry} messages={results} /> : null}
       {isStudent && me?.admission === "WAITING_FOR_SLOT" ? <p className="callout">{l.admissions.WAITING_FOR_SLOT}</p> : null}
 
+      {halaqa ? (
+        <section className="card" aria-labelledby="halaqa">
+          <h2 id="halaqa">{l.halaqa.heading}</h2>
+          {live && thisDevice && !me?.removedAt && (!isStudent || me?.admission === "ADMITTED") ? (
+            <QuranHalaqa sessionId={session.id} myProfileId={actor.profileId} teacher={!isStudent} locale={locale} labels={l.halaqa} surahHeading={dict.quran.reader.surahHeading} />
+          ) : (
+            <p className="muted">{live ? l.joiningClass : l.notOpenYet}</p>
+          )}
+        </section>
+      ) : (
       <section className="card board" aria-labelledby="board">
         <h2 id="board" className="visually-hidden">
           {l.boardHeading}
@@ -166,6 +179,7 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
           </div>
         )}
       </section>
+      )}
 
       {audioReady && thisDevice ? (
         isLiveKitConfigured() ? (
@@ -178,7 +192,7 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
       {canAskToSpeak && me ? (
         <div className="ask-to-speak">
           {me.micGrantedAt ? (
-            <p className="callout">{l.youMaySpeak}</p>
+            halaqa ? null : <p className="callout">{l.youMaySpeak}</p>
           ) : me.handRaisedAt ? (
             <>
               <p className="muted">{l.handWaiting}</p>
@@ -194,7 +208,7 @@ async function LiveBody({ params }: { params: PageProps<"/[locale]/live/[session
         </div>
       ) : null}
 
-      {view.participants && can.controlMic ? (
+      {view.participants && can.controlMic && !halaqa ? (
         <section className="card" aria-labelledby="participants">
           <h2 id="participants">
             {l.studentsHeading2} ({students.length})

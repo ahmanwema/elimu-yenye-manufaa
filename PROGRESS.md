@@ -1035,3 +1035,33 @@ Earlier (2026-10-16 and before, kept for history): Owner confirms the interpreta
   - a student session on a real phone;
   - the Quran Foundation keys and `CRON_SECRET` in Vercel;
   - push and deploy, after the secrets scan.
+
+## 2026-12-14 — Live Qur'an halaqa (A171) built; migration applied to DEV
+
+- The owner approved the plan in [docs/features/quran-live-plan.md](docs/features/quran-live-plan.md) and applying its migration to DEV. What was built is in §10 of that plan.
+- **DEV:**
+  - read-only drift check before the apply (`COMPARE_UNTIL=20261208000100_quran_q1`): No differences;
+  - `prisma migrate deploy` applied exactly `20261214000100_quran_halaqa`;
+  - `compare-schema.mjs` (now also comparing the three new triggers): **No differences** (53 tables / 572 columns / 270 constraints / 164 indexes / 38 enums / 14 policies / 18 functions / 11 triggers / 106 grants);
+  - policies `live_quran_receive` and `live_quran_send` exist on `realtime.messages`.
+  
+  Every existing class stays GENERAL (2 classes). All 30 juz were already signed off on DEV.
+- **Tests:** 15 new; **1,093/1,093 in 64 files**, lint, typecheck and build green.
+- **Not done:** commit, push and deploy (waiting for the owner); a run with a real teacher and two students.
+- **Same day, A172 (owner):**
+  - every active teacher gets their own Qur'an halaqa automatically (`ensureTeacherHalaqa`, serialized per teacher with an advisory lock), and the Live page has a "Qur'an halaqa" tab with "Start";
+  - the administrator's courses page lists every teacher's halaqa so students can be assigned to it;
+  - the "Kind of class" choice was removed from the forms;
+  - "Darasa / Class" is now shown as "Somo / Course" (subject from a fixed list + book), with the subjects Nahw, Sarf, Balagha, ʿArud and Qawafi, and Adab added at the owner's request.
+  
+  No migration. **1,097/1,097 tests in 64 files**; lint and typecheck green. Nothing committed, pushed or deployed.
+
+
+## 2026-12-14 — Markaz page: assign teachers and students (A172)
+
+- The Markaz page now opens with two sections (`courses-panel.tsx`):
+  - **Qur'an halaqa**: every teacher, each listing their students with ✕ to remove, and a checkbox list to add several students at once;
+  - **Courses**: subject · book, a teacher selector for the administrator (PRIMARY, `assignTeacherAction`), the course's students, "Upload book" and "Open course".
+- New service `courseEnrollees` (replaces `courseStudentIds`) and new action `enrollStudentsAction` (several students in one submit; each goes through `enrollStudent`, so every check still applies). It was added to the auth-safety list.
+- DEV data fix at owner request: the owner's student account had been enrolled by mistake in teacher "AMAN WEMA"'s halaqa. That enrollment (87cd81ca-…) was ended through `endEnrollment` (audited).
+- Verification: typecheck, lint, **1,098/1,098 tests in 64 files**, build. Not committed, pushed or deployed.

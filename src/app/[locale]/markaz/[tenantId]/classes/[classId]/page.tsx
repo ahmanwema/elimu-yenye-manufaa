@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SubjectField } from "@/components/subject-field";
+import { subjectLabel } from "@/lib/subjects";
 import { ActionForm } from "@/components/action-form";
 import { SectionTabs } from "@/components/section-tabs";
 import { sessionTone } from "@/lib/teacher-dashboard";
@@ -126,7 +128,8 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
         <a href={`/${locale}/markaz/${cls.tenantId}/classes`}>{l.classesTitle}</a>
       </p>
       <div className="row">
-        {cls.subject ? <span className="badge">{cls.subject}</span> : null}
+        {cls.subject ? <span className="badge">{subjectLabel(cls.subject, l.subjects)}</span> : null}
+        {cls.kind === "QURAN" ? <span className="badge badge-accent">{l.quranClassBadge}</span> : null}
         {!active ? <span className="badge badge-warning">{l.archivedLabel}</span> : null}
         {cls.paymentRequired ? <span className="badge badge-accent">{l.paymentRequiredBadge}</span> : null}
         {cls.openToMarkaz ? <span className="badge badge-success">{l.openToMarkazBadge}</span> : null}
@@ -212,10 +215,10 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
           <h2 id="details">{l.editHeading}</h2>
           <ActionForm action={updateClassAction} submitLabel={l.save} pendingLabel={loading} messages={results}>
             <input type="hidden" name="classId" value={cls.id} />
+            {/* A172: a Qur'an halaqa keeps its subject; a course chooses one from the list. */}
+            {cls.kind === "QURAN" ? null : <SubjectField id="edSubject" labels={l} value={cls.subject} />}
             <label htmlFor="edName">{l.className}</label>
             <input id="edName" name="name" defaultValue={cls.name} maxLength={200} required />
-            <label htmlFor="edSubject">{l.subject}</label>
-            <input id="edSubject" name="subject" defaultValue={cls.subject ?? ""} maxLength={200} />
             <label htmlFor="edDescription">{l.description}</label>
             <textarea id="edDescription" name="description" defaultValue={cls.description ?? ""} maxLength={2000} rows={2} />
             <label htmlFor="edEnroll">{l.enrollmentCapacity}</label>
@@ -424,9 +427,11 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
                 <input id="sDur" name="durationMinutes" type="number" min={1} max={1440} defaultValue={60} required />
                 <label htmlFor="sTitle">{l.sessionTitle}</label>
                 <input id="sTitle" name="title" maxLength={200} />
-                <label>
-                  <input type="checkbox" name="recordingEnabled" /> {l.recordingMode}
-                </label>
+                {cls.kind === "QURAN" ? null : (
+                  <label>
+                    <input type="checkbox" name="recordingEnabled" /> {l.recordingMode}
+                  </label>
+                )}
               </ActionForm>
             </details>
             ) : null}
@@ -441,9 +446,11 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
                 <input id="aDur" name="durationMinutes" type="number" min={1} max={1440} defaultValue={60} />
                 <label htmlFor="aTitle">{l.sessionTitle}</label>
                 <input id="aTitle" name="title" maxLength={200} />
-                <label>
-                  <input type="checkbox" name="recordingEnabled" /> {l.recordingMode}
-                </label>
+                {cls.kind === "QURAN" ? null : (
+                  <label>
+                    <input type="checkbox" name="recordingEnabled" /> {l.recordingMode}
+                  </label>
+                )}
               </ActionForm>
             </div>
           </>

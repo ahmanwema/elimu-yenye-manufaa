@@ -1,3 +1,4 @@
+import { ensureMarkazHalaqas } from "@/server/services/quran-halaqa";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -40,7 +41,8 @@ import {
 import { getCurrentActor } from "@/server/auth";
 import { canVerifyPayment } from "@/server/authz/live-class";
 import { listJoinLinks } from "@/server/services/join-links";
-import { listClasses } from "@/server/services/classes";
+import { courseEnrollees, listActiveTeachers, listClasses } from "@/server/services/classes";
+import { CoursesPanel } from "./courses-panel";
 import {
   AuthorizationError,
   canApproveMediaDeletion,
@@ -146,11 +148,16 @@ async function MarkazBody({ params }: { params: PageProps<"/[locale]/markaz/[ten
   // authorized this admin for this Markaz.
   const a = dict.adminDashboard;
   const mayVerify = canVerifyPayment(actor, tenantId);
-  const [myTenants, adminClasses, adminPayments] = await Promise.all([
+  // A172: every teacher's Qur'an halaqa exists before the courses are listed.
+  if (can.administer) await ensureMarkazHalaqas(db, actor, tenantId);
+  const [myTenants, adminClasses, adminPayments, courses, inCourse] = await Promise.all([
     listMyTenants(db, actor),
     can.administer ? listClasses(db, actor, tenantId).catch(() => []) : null,
     can.administer && mayVerify ? listPaymentSubmissions(db, actor, tenantId).catch(() => []) : null,
+    can.administer || can.teach ? listClasses(db, actor, tenantId).then((cs) => cs.filter((c) => c.status === "ACTIVE")).catch(() => null) : null,
+    can.administer || can.teach ? courseEnrollees(db, actor, tenantId).catch(() => null) : null,
   ]);
+  const courseTeachers = can.administer ? await listActiveTeachers(db, actor, tenantId).catch(() => null) : null;
   const openLinks = countOpenJoinLinks(joinLinks ?? [], new Date());
 
   return (
@@ -206,6 +213,20 @@ async function MarkazBody({ params }: { params: PageProps<"/[locale]/markaz/[ten
       ) : null}
 
       <SectionTabs label={dict.common.onThisPage} />
+
+      {/* A172: Qur'an halaqas and courses first: assign teachers and students right here. */}
+      {courses ? (
+        <CoursesPanel
+          locale={locale}
+          dict={dict}
+          tenantId={tenant.id}
+          courses={courses}
+          enrollees={inCourse ?? {}}
+          students={roster}
+          teachers={courseTeachers}
+          administer={can.administer}
+        />
+      ) : null}
 
       {roster && can.roster ? (
         <section className="card" aria-labelledby="roster">

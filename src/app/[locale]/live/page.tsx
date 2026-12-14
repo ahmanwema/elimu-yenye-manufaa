@@ -10,6 +10,9 @@ import { getLiveHub, type StartableClass } from "@/server/services/live-hub";
 import { listClassBooks } from "@/server/services/lesson-materials";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/config";
+import { QuranIndexTabs } from "@/components/quran-index-tabs";
+import { courseTitle, subjectLabel } from "@/lib/subjects";
+import { myHalaqas } from "@/server/services/quran-halaqa";
 import { StartLessonButton } from "./start-lesson-forms";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -41,11 +44,34 @@ async function LiveHubBody({ searchParams }: { searchParams: PageProps<"/[locale
   const now = new Date();
   const db = getDb();
   const { live, startable } = await getLiveHub(db, current.actor, now);
+  const halaqas = await myHalaqas(db, current.actor, now);
   // A164: "?class=" opens that class's books (only a class this person may start a lesson in).
   const wanted = (await searchParams).class;
   const chosen = typeof wanted === "string" ? (startable.find((c) => c.classId === wanted) ?? null) : null;
   const several = new Set([...live.map((s) => s.tenantId), ...startable.map((c) => c.tenantId)]).size > 1;
   const todayIn = (tz: string | null) => new Intl.DateTimeFormat("en-CA", { timeZone: tz ?? "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
+  const subjects = dict.live.subjects;
+  // The Qur'an halaqas have their own tab; a Markaz Administrator who does not teach still finds
+  // a teacher's halaqa on its course page.
+  const courseList = startable.filter((c) => c.kind !== "QURAN");
+  const courses =
+    courseList.length > 0 ? (
+      <section aria-labelledby="start-lesson">
+        <h2 id="start-lesson">{h.startHeading}</h2>
+        <p className="muted">{h.startNote}</p>
+        <div className="start-lesson-grid">
+          {courseList.map((c) => (
+            <a key={c.classId} className="start-lesson-button" href={`/${locale}/live?class=${c.classId}`}>
+              <span className="start-lesson-name">{c.className}</span>
+              {subjectLabel(c.subject, subjects) || several ? (
+                <span className="start-lesson-sub">{[subjectLabel(c.subject, subjects), several ? c.tenantName : null].filter(Boolean).join(" · ")}</span>
+              ) : null}
+            </a>
+          ))}
+        </div>
+      </section>
+    ) : null;
 
   return (
     <div className="live-hub">
@@ -62,7 +88,7 @@ async function LiveHubBody({ searchParams }: { searchParams: PageProps<"/[locale
               <li key={s.sessionId} className="card live-hub-item">
                 <div>
                   <h3 className="card-title">
-                    <span className="badge badge-danger">● {dict.dashboard.liveNow}</span> {s.className}
+                    <span className="badge badge-danger">● {dict.dashboard.liveNow}</span> {courseTitle({ name: s.className, subject: s.subject }, dict.live.subjects)}
                   </h3>
                   {s.book ? (
                     <p className="live-hub-book">
@@ -87,20 +113,18 @@ async function LiveHubBody({ searchParams }: { searchParams: PageProps<"/[locale
 
       {chosen ? (
         <ClassBooks locale={locale} dict={dict} cls={chosen} today={todayIn(chosen.timezone)} books={await listClassBooks(db, current.actor, chosen.classId)} />
-      ) : startable.length > 0 ? (
-        <section aria-labelledby="start-lesson">
-          <h2 id="start-lesson">{h.startHeading}</h2>
-          <p className="muted">{h.startNote}</p>
-          <div className="start-lesson-grid">
-            {startable.map((c) => (
-              <a key={c.classId} className="start-lesson-button" href={`/${locale}/live?class=${c.classId}`}>
-                <span className="start-lesson-name">{c.className}</span>
-                {(several ? c.tenantName : c.subject) ? <span className="start-lesson-sub">{several ? c.tenantName : c.subject}</span> : null}
-              </a>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      ) : halaqas.length > 0 ? (
+        // A172: every teacher has a Qur'an halaqa tab beside their courses.
+        <QuranIndexTabs
+          label={h.startHeading}
+          panels={[
+            { id: "quran", label: h.tabQuran, content: <HalaqaPanel locale={locale} dict={dict} halaqas={halaqas} several={several} todayIn={todayIn} /> },
+            { id: "courses", label: h.tabCourses, content: courses },
+          ]}
+        />
+      ) : (
+        courses
+      )}
     </div>
   );
 }
@@ -141,6 +165,57 @@ function ClassBooks({ locale, dict, cls, books, today }: { locale: Locale; dict:
           <span className="start-lesson-sub">{h.uploadBookSub}</span>
         </a>
       </div>
+    </section>
+  );
+}
+
+/** A172: the teacher's own Qur'an halaqa, one per Markaz where they teach. */
+function HalaqaPanel({
+  locale,
+  dict,
+  halaqas,
+  several,
+  todayIn,
+}: {
+  locale: Locale;
+  dict: Dictionary;
+  halaqas: Awaited<ReturnType<typeof myHalaqas>>;
+  several: boolean;
+  todayIn: (tz: string | null) => string;
+}) {
+  const h = dict.live.hub;
+  return (
+    <section aria-labelledby="quran-halaqa">
+      <h2 id="quran-halaqa">{h.quranHeading}</h2>
+      <p className="muted">{h.quranNote}</p>
+      <ul className="live-hub-list list-reset">
+        {halaqas.map((q) => (
+          <li key={q.classId} className="card live-hub-item">
+            <div>
+              <h3 className="card-title">📖 {h.tabQuran}{several ? ` · ${q.tenantName}` : ""}</h3>
+              <p className="card-meta">{q.students > 0 ? format(h.quranStudents, { count: String(q.students) }) : h.quranNoStudents}</p>
+            </div>
+            {q.liveSessionId ? (
+              <a className="button button-primary" href={`/${locale}/live/${q.liveSessionId}`}>
+                {h.quranLive}
+              </a>
+            ) : (
+              <StartLessonButton
+                locale={locale}
+                dict={dict}
+                classId={q.classId}
+                className={h.tabQuran}
+                label={h.quranStart}
+                title={h.quranHeading}
+                note={dict.live.halaqa.startNote}
+                timezoneSet={q.timezone !== null}
+                today={todayIn(q.timezone)}
+                buttonClass="button button-primary"
+              />
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
