@@ -8,6 +8,7 @@ import { Icon } from "@/components/icons";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import { SiteFooter } from "@/components/site-footer";
+import { LayoutPicker } from "@/components/layout-picker";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LOCALES, localeDirection } from "@/i18n/config";
 import { getDictionary, getLocale } from "@/i18n/server";
@@ -69,6 +70,7 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
       suppressHydrationWarning
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: 'try{document.documentElement.dataset.ui=localStorage.getItem("eym-layout")==="01"?"01":"02"}catch{}' }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body>
@@ -114,6 +116,7 @@ export default async function LocaleLayout({ children }: LayoutProps<"/[locale]"
           </Suspense>
           <div className="content-col">
             <main id="main" className="shell">
+              <LayoutPicker locale={locale} />
               {children}
             </main>
             <SiteFooter locale={locale} dict={dict} />

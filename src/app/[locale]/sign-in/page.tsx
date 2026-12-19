@@ -29,7 +29,7 @@ async function SignInBody({ searchParams }: { searchParams: PageProps<"/[locale]
   if (!isSupabaseConfigured()) return <p>{dict.common.notConfigured}</p>;
 
   // `next` is untrusted; only same-origin relative paths survive.
-  const next = safeRedirectPath(params.next, `/${locale}/account`);
+  const next = safeRedirectPath(params.next, `/${locale}`);
   const linkError = params.error === "link_invalid" || params.error === "unavailable" ? params.error : null;
 
   return (

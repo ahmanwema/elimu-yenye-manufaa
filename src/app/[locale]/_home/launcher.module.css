@@ -1,0 +1,62 @@
+.grid {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:1.4rem .25rem;
+  margin-block:1.25rem 2rem;
+  background:var(--surface-raised);
+  border:1px solid var(--border);
+  border-radius:1.25rem;
+  padding:1.5rem .25rem;
+  align-items:start;
+}
+.grid > a,.grid summary {
+  display:flex;
+  align-items:center;
+  flex-direction:column;
+  text-align:center;
+  gap:.55rem;
+  color:var(--text-primary);
+  text-decoration:none;
+  font-size:clamp(.75rem,2vw,.94rem);
+  font-weight:600;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+}
+.grid summary::-webkit-details-marker {display:none}
+.grid summary::after {content:"⌄";line-height:.5}
+.grid details[open] summary::after {content:"⌃"}
+.grid details a {display:block;padding:.8rem .25rem;border-block-end:1px solid var(--border);overflow-wrap:anywhere;text-align:center;font-size:.875rem}
+.grid > :nth-child(9n+1){--tile:#c93c57}
+.grid > :nth-child(9n+2){--tile:#007f72}
+.grid > :nth-child(9n+3){--tile:#3164be}
+.grid > :nth-child(9n+4){--tile:#7846bb}
+.grid > :nth-child(9n+5){--tile:#ac590e}
+.grid > :nth-child(9n+6){--tile:#157747}
+.grid > :nth-child(9n+7){--tile:#20668c}
+.grid > :nth-child(9n+8){--tile:#923d77}
+.grid > :nth-child(9n){--tile:#52617c}
+.grid span {
+  display:grid;
+  place-items:center;
+  inline-size:clamp(3.25rem,14vw,4.2rem);
+  aspect-ratio:1;
+  border-radius:28%;
+  background:linear-gradient(145deg,#ffffff29,transparent),var(--tile);
+  color:white;
+  box-shadow:inset 0 1px #ffffff42,0 4px 10px #0b172624;
+}
+.grid :is(a,summary):hover span {filter:brightness(1.15)}
+@media(min-width:760px){
+  .grid{max-inline-size:48rem;margin-inline:auto;gap:1.6rem 1rem}
+}
+
+.side {background:var(--surface-raised);padding:1.25rem;border-radius:1rem;margin-block:1.25rem}
+.side h2 {font-size:1.15rem;margin:0}
+.side a {display:block;padding-block:1rem;border-block-end:1px solid var(--border);overflow-wrap:anywhere}
+@media(min-width:960px){
+  .management,.teaching{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1.25rem;align-items:start}
+  .management .grid,.teaching .grid{inline-size:100%;box-sizing:border-box;grid-area:1/1/3/2;gap:1.4rem .25rem}
+  .teaching > :global(.stat-grid){grid-area:1/2;margin-block-start:1.25rem;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .teaching > section[aria-labelledby="teacher-sessions"]{grid-area:2/2;min-inline-size:0}
+  .teaching > section[aria-labelledby="teacher-classes"]{grid-column:1/-1;min-inline-size:0}
+}

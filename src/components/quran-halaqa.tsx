@@ -198,63 +198,82 @@ function TeacherHalaqa({
   labels: Strings;
   surahHeading: string;
 }) {
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(() => view.students.find((s) => s.micGranted)?.participantId ?? null);
   const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
   const focused = view.students.find((s) => s.participantId === focusId) ?? null;
 
-  const attend = async (s: HalaqaStudent) => {
-    setFocusId(s.participantId);
+  // grantMic hands off the previous mic in the same transaction. Keep the old
+  // reader on screen if the new one cannot be admitted.
+  const changeReader = async (s: HalaqaStudent, release = false) => {
+    if (locked.current) return;
     setNote(null);
-    if (!view.live || !s.present || !s.admitted || s.micGranted) return;
-    const r = await halaqaAttendAction(s.participantId);
-    if (r.status === "error") setNote(labels.micFailed);
-    void refresh();
+    if (!release && (!view.live || s.micGranted)) {
+      setFocusId(s.participantId);
+      return;
+    }
+    if (!release && (!s.present || !s.admitted)) {
+      setNote(labels.micFailed);
+      return;
+    }
+    locked.current = true;
+    setBusy(true);
+    try {
+      const result = await (release ? halaqaReleaseAction(s.participantId) : halaqaAttendAction(s.participantId));
+      if (result.status === "ok") setFocusId(release ? null : s.participantId);
+      else setNote(release ? labels.failed : labels.micFailed);
+    } catch {
+      setNote(labels.failed);
+    } finally {
+      await refresh();
+      locked.current = false;
+      setBusy(false);
+    }
   };
 
-  if (focused) {
-    return (
-      <FocusView
-        sessionId={sessionId}
-        student={focused}
-        canMark={view.canMark && view.live}
-        locale={locale}
-        labels={labels}
-        surahHeading={surahHeading}
-        note={note}
-        refresh={refresh}
-        onBack={() => setFocusId(null)}
-        onRelease={async () => {
-          const r = await halaqaReleaseAction(focused.participantId);
-          if (r.status === "error") setNote(labels.failed);
-          void refresh();
-        }}
-      />
-    );
-  }
-
   return (
-    <>
-      <p className="muted">{labels.teacherHint}</p>
-      {view.students.length === 0 ? (
-        <p className="muted">{labels.noStudents}</p>
-      ) : (
-        <ul className="halaqa-grid" aria-label={labels.studentsLabel}>
-          {view.students.map((s) => (
-            <li key={s.participantId}>
-              <StudentCard student={s} labels={labels} surahHeading={surahHeading} onOpen={() => void attend(s)} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+    <div className={focused ? "halaqa-workspace" : undefined}>
+      {focused ? (
+        <FocusView
+          key={focused.participantId}
+          sessionId={sessionId}
+          student={focused}
+          canMark={view.canMark && view.live && !busy}
+          locale={locale}
+          labels={labels}
+          surahHeading={surahHeading}
+          busy={busy}
+          onBack={() => setFocusId(null)}
+          refresh={refresh}
+          onRelease={() => changeReader(focused, true)}
+        />
+      ) : null}
+      <aside className="halaqa-roster" aria-label={labels.studentsLabel} aria-busy={busy}>
+        <strong>{labels.studentsLabel} · {view.students.length}</strong>
+        {busy ? <p role="status">{labels.loading}</p> : !focused ? <p className="muted">{labels.teacherHint}</p> : null}
+        {note ? <p role="alert" className="message message-error">{note}</p> : null}
+        {view.students.length === 0 ? (
+          <p className="muted">{labels.noStudents}</p>
+        ) : (
+          <ul className="halaqa-grid" aria-label={labels.studentsLabel}>
+            {view.students.map((s) => (
+              <li key={s.participantId}>
+                <StudentCard student={s} labels={labels} surahHeading={surahHeading} selected={focused === s} busy={busy} onOpen={() => void changeReader(s)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+    </div>
   );
 }
 
-function StudentCard({ student: s, labels, surahHeading, onOpen }: { student: HalaqaStudent; labels: Strings; surahHeading: string; onOpen: () => void }) {
+function StudentCard({ student: s, labels, surahHeading, selected, busy, onOpen }: { selected: boolean; busy: boolean; student: HalaqaStudent; labels: Strings; surahHeading: string; onOpen: () => void }) {
   const page = usePage(s.page);
   const name = s.name ?? labels.unnamed;
   return (
-    <button type="button" className={`halaqa-card${s.micGranted ? " is-listening" : ""}${s.present ? "" : " is-away"}`} onClick={onOpen} aria-label={fill(labels.attend, { name })}>
+    <button type="button" className={`halaqa-card${s.micGranted ? " is-listening" : ""}${s.present ? "" : " is-away"}`} aria-pressed={selected} disabled={busy} onClick={onOpen} aria-label={fill(labels.attend, { name })}>
       <span className="halaqa-thumb" aria-hidden="true">
         {page && page !== "loading" && page.status === "ok" ? (
           <MushafPage data={page.view} surahHeading={surahHeading} />
@@ -290,9 +309,9 @@ function FocusView({
   locale,
   labels,
   surahHeading,
-  note,
-  refresh,
+  busy,
   onBack,
+  refresh,
   onRelease,
 }: {
   sessionId: string;
@@ -301,9 +320,9 @@ function FocusView({
   locale: Locale;
   labels: Strings;
   surahHeading: string;
-  note: string | null;
-  refresh: () => Promise<void>;
+  busy: boolean;
   onBack: () => void;
+  refresh: () => Promise<void>;
   onRelease: () => Promise<void>;
 }) {
   const [tool, setTool] = useState<Tool>("LINE");
@@ -382,15 +401,14 @@ function FocusView({
   return (
     <section className="halaqa-focus" aria-label={fill(labels.attend, { name })}>
       <div className="halaqa-focus-head">
-        <button type="button" className="button button-secondary button-sm" onClick={onBack}>
-          {labels.back}
-        </button>
-        <strong>{name}</strong>
+        <button type="button" className="button button-secondary button-sm classic-only" disabled={busy} onClick={onBack}>{labels.back}</button>
+
+        <strong aria-live="polite">{name}</strong>
         <span className={`halaqa-dot${student.present ? " is-on" : ""}`} title={student.present ? labels.present : labels.away} />
         {student.micGranted ? (
           <>
             <span className="badge badge-success">{labels.listening}</span>
-            <button type="button" className="button button-secondary button-sm" onClick={() => void onRelease()}>
+            <button type="button" className="button button-secondary button-sm" disabled={busy} onClick={() => void onRelease()}>
               {labels.stopListening}
             </button>
           </>
@@ -398,7 +416,7 @@ function FocusView({
           <span className="muted">{labels.away}</span>
         ) : null}
       </div>
-      {note ? <p className="message message-error">{note}</p> : null}
+
 
       {student.page !== null ? (
         <div className="halaqa-toolbar">
@@ -565,7 +583,7 @@ function StudentHalaqa({
 
   const count = view.marks.length;
   return (
-    <section className="halaqa-student">
+    <section className={view.page === null ? "halaqa-student" : "halaqa-student has-page"}>
       {view.micGranted ? (
         <p className="callout halaqa-listening" role="status">
           🎙️ {labels.teacherListening}

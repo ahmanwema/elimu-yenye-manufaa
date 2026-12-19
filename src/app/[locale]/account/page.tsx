@@ -94,7 +94,7 @@ async function AccountBody() {
       </section>
 
       <section className="card">
-        <h2>{dict.account.markazHeading}</h2>
+        <h2 id="my-markaz">{dict.account.markazHeading}</h2>
         {tenants.length === 0 ? (
           <p className="muted">{dict.account.noMarkaz}</p>
         ) : (

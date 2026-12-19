@@ -1,3 +1,4 @@
+import { buildNav } from "@/server/navigation";
 import { Suspense } from "react";
 import { subjectLabel } from "@/lib/subjects";
 import { Landing } from "./_home/landing";
@@ -20,7 +21,8 @@ import { getCurrentActor } from "@/server/auth";
 import { AuthorizationError, type Actor } from "@/server/authz/policy";
 import { getDb } from "@/server/db";
 import { listMyTenants } from "@/server/data/tenants";
-import { buildNav } from "@/server/navigation";
+import styles from "./_home/launcher.module.css";
+import { Launcher } from "./_home/launcher";
 import { getClassOverview, listClasses } from "@/server/services/classes";
 import { listStudentCorrections } from "@/server/services/corrections";
 import { SEAT_HOLDING_STATES } from "@/server/services/live-rules";
@@ -86,15 +88,15 @@ async function Dashboard({ locale, dict, actor }: { locale: Locale; dict: Dictio
   const isTeacher = actor.memberships.some((m) => m.status === "ACTIVE" && m.role === "TEACHER");
   const isParent = profile?.parentAccount != null;
   const greeting = profile?.displayName ? format(d.greeting, { name: profile.displayName }) : d.greetingNoName;
-  const links = buildNav(actor, locale).filter((i) => i.key !== "home");
-  // Quick links for roles without a section of their own (admin, finance, Super Admin) —
-  // not for a parent whose only other destination is the account page.
+  const links = buildNav(actor, locale).filter(i => i.key !== "home");
   const showQuickLinks = !isTeacher && !isStudent && (!isParent || links.length > 1);
-
+  const live = links.find(i => i.key === "live");
+  const studentData = isStudent ? await loadStudentData(actor, new Date()) : null;
   // Order: teaching, own learning, children. Each later block gets a divider.
   return (
     <>
-      <h1>{greeting}</h1>
+      <div className="classic-only">
+        <h1>{greeting}</h1>
       {showQuickLinks ? (
         <>
           <p className="muted">{d.quickLinksNote}</p>
@@ -109,11 +111,19 @@ async function Dashboard({ locale, dict, actor }: { locale: Locale; dict: Dictio
           </div>
         </>
       ) : null}
-      {isTeacher ? <TeacherHome locale={locale} dict={dict} actor={actor} /> : null}
+      </div>
+      <div className="home-banner grid-only">
+        <div><small>{d.quickLinksHeading}</small><h1>{greeting}</h1></div>
+        {live ? <a className="button button-primary" href={live.href}><Icon name="live" />{dict.nav.items.live}</a> : null}
+      </div>
+      <div className={isTeacher ? "home-sections " + styles.teaching : "home-sections"}>
+        <div className="grid-only launcher-slot"><Launcher actor={actor} locale={locale} dict={dict} student={isStudent} parent={isParent} studyClasses={studentData?.myClasses.map(({overview: {class: c}}) => ({name:c.name,href:`/${locale}/markaz/${c.tenantId}/classes/${c.id}#schedule`})) ?? []} /></div>
+        {isTeacher ? <TeacherHome locale={locale} dict={dict} actor={actor} /> : null}
+      </div>
       {isTeacher && isStudent ? <h2 className="section-title section-divider">{dict.teacherDashboard.studentSectionHeading}</h2> : null}
-      {isStudent ? <StudentHome locale={locale} dict={dict} actor={actor} /> : null}
+      {studentData ? <StudentHome locale={locale} dict={dict} data={studentData} /> : null}
       {isParent ? (
-        <div className={isTeacher || isStudent || showQuickLinks ? "section-divider" : undefined}>
+        <div className="section-divider">
           <ParentHome locale={locale} dict={dict} actor={actor} />
         </div>
       ) : null}
@@ -121,10 +131,10 @@ async function Dashboard({ locale, dict, actor }: { locale: Locale; dict: Dictio
   );
 }
 
-async function StudentHome({ locale, dict, actor }: { locale: Locale; dict: Dictionary; actor: Actor }) {
+function StudentHome({ locale, dict, data }: { locale: Locale; dict: Dictionary; data: Awaited<ReturnType<typeof loadStudentData>> }) {
   const d = dict.dashboard;
   const now = new Date();
-  const { myClasses, attendance, corrections } = await loadStudentData(actor, now);
+  const { myClasses, attendance, corrections } = data;
   const l = dict.live;
   const tzByClass = new Map(myClasses.map((c) => [c.overview.class.id, c.overview.class.timezone]));
   const homeTz = myClasses[0]?.overview.class.timezone ?? null;
