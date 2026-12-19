@@ -304,9 +304,9 @@ export const sw: Dictionary = {
     withdraw: "Ondoa",
   },
   markaz: {
-    joinLinkRole: "Kiungo hiki ni cha nani?",
+    joinLinkRole: "Chagua jukumu moja au zaidi",
     joinLinksHeading: "Viungo vya kujiunga",
-    joinLinksNote: "Kiungo kimoja wanafunzi wengi wanaweza kutumia, kwa kutuma WhatsApp. Kinaunda akaunti, kwa hiyo kipe muda wa kuisha na kikomo, na kifute ukimaliza.",
+    joinLinksNote: "Mtu anayefungua kiungo anapata majukumu yote uliyochagua. Tuma kiungo cha afisa kwa faragha kwa mtu mmoja. Afisa Fedha halipii masomo katika Markaz hii.",
     joinLinkLabel: "Kiungo hiki ni cha nini?",
     joinLinkClass: "Somo (si lazima)",
     joinLinkNoClass: "Markaz pekee - bila somo",

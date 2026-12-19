@@ -134,7 +134,7 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
         {cls.subject ? <span className="badge">{subjectLabel(cls.subject, l.subjects)}</span> : null}
         {cls.kind === "QURAN" ? <span className="badge badge-accent">{l.quranClassBadge}</span> : null}
         {!active ? <span className="badge badge-warning">{l.archivedLabel}</span> : null}
-        {cls.paymentRequired ? <span className="badge badge-accent">{l.paymentRequiredBadge}</span> : null}
+        {cls.paymentRequired && !open.some(e => e.studentProfileId === actor.profileId && e.financeExempt) ? <span className="badge badge-accent">{l.paymentRequiredBadge}</span> : null}
         {cls.openToMarkaz ? <span className="badge badge-success">{l.openToMarkazBadge}</span> : null}
       </div>
       <h1 className="page-title">{cls.name}</h1>
@@ -312,7 +312,7 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
                       </ActionForm>
                     </details>
                   ) : null}
-                  {canSubmitPayment(actor, ctx) ? (
+                  {!e.financeExempt && canSubmitPayment(actor, ctx) ? (
                     <details>
                       <summary>{l.paymentHeading}</summary>
                       <p className="muted">{l.paymentNote}</p>

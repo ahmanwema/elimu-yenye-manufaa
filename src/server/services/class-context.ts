@@ -90,7 +90,7 @@ export async function enrollmentAccess(db: Db, classId: string, profileId: strin
   return e ? effectiveEnrollmentState(e, now) : null;
 }
 
-export async function hasActiveMembership(db: Db, tenantId: string, profileId: string, role: "TEACHER" | "STUDENT" | "MARKAZ_ADMIN") {
+export async function hasActiveMembership(db: Db, tenantId: string, profileId: string, role: "TEACHER" | "STUDENT" | "MARKAZ_ADMIN" | "FINANCE_OFFICER") {
   const m = await db.membership.findFirst({ where: { tenantId, profileId, role, status: "ACTIVE" }, select: { id: true } });
   return m !== null;
 }

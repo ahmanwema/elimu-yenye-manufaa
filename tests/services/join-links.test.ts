@@ -335,3 +335,22 @@ describe("listJoinLinks and revokeJoinLink", () => {
     await expect(revokeJoinLink(db, await as(U.adminA), created.id, NOW)).rejects.toThrow(DomainError);
   });
 });
+
+it("checks every secondary role against the issuer's authority", async () => {
+  await expect(link({ extraRoles: ["MARKAZ_ADMIN"] })).rejects.toThrow(AuthorizationError);
+  await expect(link({ extraRoles: ["STUDENT"] })).rejects.toThrow(DomainError);
+});
+
+it("grants both memberships for one use and ends the fee waiver on removal", async () => {
+  const classId = await makeClass({ tenantId: T.A, paymentRequired: true });
+  const profileId = await newcomer();
+  const { token } = await link({ classId, role: "FINANCE_OFFICER", extraRoles: ["STUDENT"], maxUses: 1 });
+  expect(await previewJoinLink(db, token, NOW)).toMatchObject({role:"STUDENT",extraRoles:["FINANCE_OFFICER"]});
+  await redeemJoinLink(db, { token, profileId, details: DETAILS }, NOW);
+  expect(await db.membership.count({where:{profileId, tenantId:T.A,status:"ACTIVE"}})).toBe(2);
+  const enrollment = () => db.classEnrollment.findFirst({where:{classId,studentProfileId:profileId}});
+  expect(await enrollment()).toMatchObject({status:"ACTIVE",financeExempt:true});
+  expect(await previewJoinLink(db, token, NOW)).toEqual({state:"invalid"});
+  await db.membership.updateMany({where:{profileId,role:"FINANCE_OFFICER"},data:{status:"ENDED",endedAt:NOW}});
+  expect(await enrollment()).toMatchObject({status:"PENDING_PAYMENT",financeExempt:false});
+});

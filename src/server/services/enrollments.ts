@@ -69,16 +69,18 @@ export async function enrollStudent(db: PrismaClient, actor: Actor, input: unkno
   if (reason && !canOverrideCapacity(actor, cls)) throw new AuthorizationError();
   if (cls.status !== "ACTIVE") throw new DomainError("invalid_state");
   // A capacity override only makes sense where a seat is being taken now.
-  if (reason && cls.paymentRequired) throw new DomainError("payment_required");
   // An ACTIVE student membership in THIS Markaz (also a DB trigger). Anything else looks forbidden.
   if (!(await hasActiveMembership(db, cls.tenantId, studentProfileId, "STUDENT"))) throw new AuthorizationError();
   const now = options.now ?? new Date();
 
   return db.$transaction(async (tx) => {
     await lockClass(tx, cls.id);
-    const free = cls.paymentRequired ? false : hasFreeSeat(cls, await seatsTaken(tx, cls.id, now));
-    const overridden = !cls.paymentRequired && !free && Boolean(reason);
-    const status: EnrollmentState = cls.paymentRequired ? "PENDING_PAYMENT" : free || overridden ? "ACTIVE" : "WAITLISTED";
+    const financeExempt = cls.paymentRequired && await hasActiveMembership(tx, cls.tenantId, studentProfileId, "FINANCE_OFFICER");
+    const paymentRequired = cls.paymentRequired && !financeExempt;
+    const free = paymentRequired ? false : hasFreeSeat(cls, await seatsTaken(tx, cls.id, now));
+    if (reason && paymentRequired) throw new DomainError("payment_required");
+    const overridden = !paymentRequired && !free && Boolean(reason);
+    const status: EnrollmentState = paymentRequired ? "PENDING_PAYMENT" : free || overridden ? "ACTIVE" : "WAITLISTED";
     let id: string;
     try {
       const row = await tx.classEnrollment.create({
@@ -86,6 +88,7 @@ export async function enrollStudent(db: PrismaClient, actor: Actor, input: unkno
           tenantId: cls.tenantId,
           classId: cls.id,
           studentProfileId,
+          financeExempt,
           status,
           enrolledById: actor.profileId,
           enrolledAt: now,
@@ -144,7 +147,7 @@ export async function admitFromWaitlist(db: PrismaClient, actor: Actor, input: u
   if (cls.status !== "ACTIVE") throw new DomainError("invalid_state");
   if (!(await hasActiveMembership(db, cls.tenantId, e.studentProfileId, "STUDENT"))) throw new DomainError("access_inactive");
   const now = options.now ?? new Date();
-  if (cls.paymentRequired && !hasVerifiedAccess(e, now)) throw new DomainError("payment_required");
+  if (cls.paymentRequired && !hasVerifiedAccess(e, now) && !(await hasActiveMembership(db, cls.tenantId, e.studentProfileId, "FINANCE_OFFICER"))) throw new DomainError("payment_required");
   await db.$transaction(async (tx) => {
     await lockClass(tx, cls.id);
     const head = await tx.classEnrollment.findFirst({
@@ -291,6 +294,7 @@ export async function submitPaymentEvidence(db: PrismaClient, actor: Actor, inpu
   const periodStart = new Date(`${d.periodStart}T00:00:00Z`);
   const periodEnd = new Date(`${d.periodEnd}T23:59:59Z`);
   if (periodEnd <= periodStart) throw new DomainError("invalid_input");
+  if (await hasActiveMembership(db, d.tenantId, d.studentProfileId, "FINANCE_OFFICER")) throw new DomainError("invalid_state");
   const ids = [...new Set(d.enrollmentIds)];
   const enrollments = await db.classEnrollment.findMany({
     // Any open enrollment — incl. PENDING_PAYMENT (first payment of a paid class) and WAITLISTED.
@@ -327,7 +331,7 @@ async function loadSubmission(db: PrismaClient, submissionId: unknown) {
   if (!isValidId(submissionId)) throw new AuthorizationError();
   const s = await db.accessPaymentSubmission.findUnique({
     where: { id: submissionId },
-    select: { id: true, tenantId: true, status: true, periodEnd: true, enrollments: { select: { enrollmentId: true } } },
+    select: { id: true, tenantId: true, studentProfileId: true, status: true, periodEnd: true, enrollments: { select: { enrollmentId: true } } },
   });
   if (!s) throw new AuthorizationError();
   return s;
@@ -344,7 +348,8 @@ export async function verifyPayment(db: PrismaClient, actor: Actor, input: unkno
   const parsed = z.object({ submissionId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new DomainError("invalid_input");
   const s = await loadSubmission(db, parsed.data.submissionId);
-  if (!canVerifyPayment(actor, s.tenantId)) throw new AuthorizationError();
+  if (actor.profileId === s.studentProfileId || !canVerifyPayment(actor, s.tenantId)) throw new AuthorizationError();
+  if (await hasActiveMembership(db, s.tenantId, s.studentProfileId, "FINANCE_OFFICER")) throw new DomainError("invalid_state");
   const now = options.now ?? new Date();
   await db.$transaction(async (tx) => {
     const { count } = await tx.accessPaymentSubmission.updateMany({
@@ -384,7 +389,7 @@ export async function rejectPayment(db: PrismaClient, actor: Actor, input: unkno
   const parsed = z.object({ submissionId: z.uuid(), reason: z.string().trim().max(500).optional() }).safeParse(input);
   if (!parsed.success) throw new DomainError("invalid_input");
   const s = await loadSubmission(db, parsed.data.submissionId);
-  if (!canVerifyPayment(actor, s.tenantId)) throw new AuthorizationError();
+  if (actor.profileId === s.studentProfileId || !canVerifyPayment(actor, s.tenantId)) throw new AuthorizationError();
   const now = options.now ?? new Date();
   await db.$transaction(async (tx) => {
     const { count } = await tx.accessPaymentSubmission.updateMany({
@@ -400,7 +405,7 @@ export async function rejectPayment(db: PrismaClient, actor: Actor, input: unkno
 export async function listPaymentSubmissions(db: PrismaClient, actor: Actor, tenantId: unknown) {
   if (!canVerifyPayment(actor, tenantId)) throw new AuthorizationError();
   return db.accessPaymentSubmission.findMany({
-    where: { tenantId: tenantId as string },
+    where: { tenantId: tenantId as string, studentProfileId: { not: actor.profileId } },
     select: {
       id: true,
       status: true,
@@ -435,7 +440,7 @@ export async function listFinanceEnrollments(db: PrismaClient, actor: Actor, ten
   if (!canVerifyPayment(actor, tenantId)) throw new AuthorizationError();
   const now = options.now ?? new Date();
   const rows = await db.classEnrollment.findMany({
-    where: { tenantId: tenantId as string, status: { not: "ENDED" } },
+    where: { tenantId: tenantId as string, financeExempt: false, status: { not: "ENDED" } },
     select: {
       id: true,
       studentProfileId: true,
@@ -472,13 +477,16 @@ async function enrollIntoOpenClass(tx: Tx, cls: OpenClass, studentProfileId: str
   await lockClass(tx, cls.id);
   const existing = await tx.classEnrollment.findFirst({ where: { classId: cls.id, studentProfileId, status: { not: "ENDED" } }, select: { id: true } });
   if (existing) return null;
-  const free = cls.paymentRequired ? false : hasFreeSeat(cls, await seatsTaken(tx, cls.id, now));
-  const status: EnrollmentState = cls.paymentRequired ? "PENDING_PAYMENT" : free ? "ACTIVE" : "WAITLISTED";
+  const financeExempt = cls.paymentRequired && await hasActiveMembership(tx, cls.tenantId, studentProfileId, "FINANCE_OFFICER");
+  const paymentRequired = cls.paymentRequired && !financeExempt;
+  const free = paymentRequired ? false : hasFreeSeat(cls, await seatsTaken(tx, cls.id, now));
+  const status: EnrollmentState = paymentRequired ? "PENDING_PAYMENT" : free ? "ACTIVE" : "WAITLISTED";
   const row = await tx.classEnrollment.create({
     data: {
       tenantId: cls.tenantId,
       classId: cls.id,
       studentProfileId,
+      financeExempt,
       status,
       enrolledById,
       enrolledAt: now,
@@ -509,4 +517,26 @@ export async function enrollMarkazStudentsIntoClass(db: PrismaClient, classId: s
     const students = await tx.membership.findMany({ where: { tenantId: cls.tenantId, role: "STUDENT", status: "ACTIVE" }, select: { profileId: true }, orderBy: { createdAt: "asc" } });
     for (const s of students) await enrollIntoOpenClass(tx, cls, s.profileId, actorId, now);
   });
+}
+
+/** Preserve paid dates for reinstatement when the officer leaves the role. */
+export async function exemptFinanceOfficer(tx: Tx, tenantId: string, studentProfileId: string, now = new Date()) {
+  const rows = await tx.classEnrollment.findMany({
+    where: { tenantId, studentProfileId, financeExempt: false, class: { paymentRequired: true }, status: { not: "ENDED" } },
+    include: { class: { select: { enrollmentCapacity: true, tenant: { select: { classEnrollmentCapacityMax: true } } } } },
+    orderBy: { classId: "asc" },
+  });
+  for (const e of rows) {
+    await lockClass(tx, e.classId);
+    const seated = SEAT_HOLDING_STATES.includes(effectiveEnrollmentState(e, now));
+    const wait = e.status === "WAITLISTED" || (!seated && !hasFreeSeat(e.class, await seatsTaken(tx, e.classId, now)));
+    await tx.classEnrollment.updateMany({
+      where: { id: e.id, status: e.status, financeExempt: false },
+      data: {
+        financeExempt: true, priorAccessUntil: e.accessUntil, priorGraceUntil: e.graceUntil,
+        accessUntil: null, graceUntil: null, statusChangedAt: now,
+        status: wait ? "WAITLISTED" : "ACTIVE", waitlistedAt: wait ? e.waitlistedAt ?? now : null,
+      },
+    });
+  }
 }

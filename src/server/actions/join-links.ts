@@ -36,7 +36,8 @@ export async function createJoinLinkAction(
   return runAsActor(async (db, actor) => {
     const created = await createJoinLink(db, actor, {
       tenantId: field(formData, "tenantId"),
-      role: field(formData, "role"),
+      role: formData.get("role"),
+      extraRoles: formData.getAll("role").slice(1),
       classId: field(formData, "classId"),
       label: field(formData, "label"),
       expiresInDays: field(formData, "expiresInDays"),

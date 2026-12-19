@@ -211,3 +211,16 @@ describe("least privilege (A140)", () => {
     expect(await canReadStudentDetailNow(db, f, { tenantId: T.A, studentProfileId: U.studentX }, NOW)).toBe(false);
   });
 });
+
+it("waives existing fees locally and blocks self-review of previous submissions", async () => {
+  const { submissionId, enrollmentId } = await paidSubmission();
+  const { activateMembership } = await import("@/server/services/invitations");
+  await db.$transaction(tx => activateMembership(tx, T.B, L.s2, "FINANCE_OFFICER"));
+  const enrollment = () => db.classEnrollment.findUnique({ where: { id: enrollmentId } });
+  expect(await enrollment()).toMatchObject({ status: "PENDING_PAYMENT", financeExempt: false });
+  await db.$transaction(tx => activateMembership(tx, T.A, L.s2, "FINANCE_OFFICER"));
+  expect(await enrollment()).toMatchObject({ status: "ACTIVE", financeExempt: true });
+  const officer = await as(L.s2);
+  await expect(verifyPayment(db, officer, { submissionId }, O)).rejects.toBeInstanceOf(AuthorizationError);
+  await expect(rejectPayment(db, officer, { submissionId, reason: "self" }, O)).rejects.toBeInstanceOf(AuthorizationError);
+});

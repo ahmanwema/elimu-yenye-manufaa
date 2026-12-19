@@ -485,7 +485,7 @@ async function MarkazBody({ params }: { params: PageProps<"/[locale]/markaz/[ten
               {joinLinks.map((link) => (
                 <li key={link.id} className="row">
                   <span>{link.label}</span>
-                  <span className="muted">{dict.roles[link.role]}</span>
+                  <span className="muted">{[link.role, ...(link.extraRoles ?? [])].map(r => dict.roles[r]).join(" + ")}</span>
                   {link.class ? <span className="muted">{link.class.name}</span> : null}
                   <span className="muted">
                     {link.maxUses === null

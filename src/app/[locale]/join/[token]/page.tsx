@@ -37,7 +37,7 @@ async function JoinBody({ params }: { params: PageProps<"/[locale]/join/[token]"
 
   const isStudent = preview.role === "STUDENT";
   const identity = await getAuthIdentity();
-  const role = dict.roles[preview.role];
+  const role = [preview.role, ...(preview.extraRoles ?? [])].map(r => dict.roles[r]).join(" + ");
 
   return (
     <>

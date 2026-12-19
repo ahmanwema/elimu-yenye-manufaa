@@ -1053,6 +1053,9 @@ enum ClassEnrollmentStatus {
 }
 
 model ClassEnrollment {
+  financeExempt Boolean @default(false) @map("finance_exempt")
+  priorAccessUntil DateTime? @map("prior_access_until") @db.Timestamptz(6)
+  priorGraceUntil DateTime? @map("prior_grace_until") @db.Timestamptz(6)
   id                     String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId               String                @map("tenant_id") @db.Uuid
   classId                String                @map("class_id") @db.Uuid
@@ -1507,6 +1510,7 @@ model JoinLink {
   /// The role the person receives on redemption. Only a Super Admin may issue MARKAZ_ADMIN
   /// (A52); a Markaz Admin issues TEACHER, STUDENT and FINANCE_OFFICER in their own Markaz.
   role        TenantRole     @default(STUDENT)
+  extraRoles  TenantRole[]   @default([]) @map("extra_roles")
   label       String
   status      JoinLinkStatus @default(ACTIVE)
   expiresAt   DateTime       @map("expires_at") @db.Timestamptz(6)

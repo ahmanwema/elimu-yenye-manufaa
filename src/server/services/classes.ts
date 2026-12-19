@@ -508,6 +508,7 @@ export async function getClassOverview(db: PrismaClient, actor: Actor, classId: 
           select: {
             id: true,
             studentProfileId: true,
+            financeExempt: true,
             status: true,
             enrolledAt: true,
             waitlistedAt: true,
@@ -523,7 +524,7 @@ export async function getClassOverview(db: PrismaClient, actor: Actor, classId: 
         })
       : db.classEnrollment.findMany({
           where: { classId: cls.id, studentProfileId: actor.profileId, status: { not: "ENDED" } },
-          select: { id: true, studentProfileId: true, status: true, enrolledAt: true, waitlistedAt: true, accessUntil: true, graceUntil: true, capacityOverrideAt: true, capacityOverrideReason: true, queueOverrideReason: true, endedAt: true, student: { select: { profile: { select: { displayName: true } } } } },
+          select: { id: true, studentProfileId: true, financeExempt: true, status: true, enrolledAt: true, waitlistedAt: true, accessUntil: true, graceUntil: true, capacityOverrideAt: true, capacityOverrideReason: true, queueOverrideReason: true, endedAt: true, student: { select: { profile: { select: { displayName: true } } } } },
         }),
   ]);
 

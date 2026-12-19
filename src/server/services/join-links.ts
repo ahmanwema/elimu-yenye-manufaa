@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { loadActor } from "@/server/authz/load-actor";
-import { AuthorizationError, canManageJoinLinks, joinLinkRoles, type Actor, type TenantRole } from "@/server/authz/policy";
+import { TENANT_ROLES, AuthorizationError, canManageJoinLinks, joinLinkRoles, type Actor, type TenantRole } from "@/server/authz/policy";
 import { recordAudit } from "./audit";
 import { enrollStudent } from "./enrollments";
 import { DomainError } from "./errors";
@@ -33,7 +33,8 @@ const DAY_MS = 86_400_000;
 const createSchema = z.object({
   tenantId: z.uuid(),
   /** The role the person receives. Only a Super Admin may ask for MARKAZ_ADMIN (A52). */
-  role: z.enum(["MARKAZ_ADMIN", "TEACHER", "STUDENT", "FINANCE_OFFICER"]),
+  role: z.enum(TENANT_ROLES),
+  extraRoles: z.array(z.enum(TENANT_ROLES)).max(3).default([]),
   /** Optional, STUDENT links only. When set, redeeming also enrols them in this class. */
   classId: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.uuid().optional()),
   label: z.string().trim().min(1).max(120),
@@ -73,10 +74,14 @@ export const joinTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export async function createJoinLink(db: PrismaClient, actor: Actor, input: unknown, now = new Date()) {
   const parsed = createSchema.safeParse(input);
   if (!parsed.success) throw new DomainError("invalid_input");
-  const { tenantId, role, classId, label, expiresInDays, maxUses } = parsed.data;
+  const { tenantId, classId, label, expiresInDays, maxUses } = parsed.data;
   if (!canManageJoinLinks(actor, tenantId)) throw new AuthorizationError();
   // A52: only a Super Admin may hand out MARKAZ_ADMIN, by link or any other route.
-  if (!joinLinkRoles(actor, tenantId).includes(role)) throw new AuthorizationError();
+  const roles = [parsed.data.role, ...parsed.data.extraRoles];
+  if (new Set(roles).size !== roles.length) throw new DomainError("invalid_input");
+  const role = roles.includes("STUDENT") ? "STUDENT" : parsed.data.role;
+  const extraRoles = roles.filter(r => r !== role);
+  if (!roles.every(r => joinLinkRoles(actor, tenantId).includes(r))) throw new AuthorizationError();
   // A class only makes sense for a student (also a CHECK constraint).
   if (classId && role !== "STUDENT") throw new DomainError("invalid_input");
 
@@ -91,7 +96,7 @@ export async function createJoinLink(db: PrismaClient, actor: Actor, input: unkn
   const link = await db.joinLink.create({
     data: {
       tenantId,
-      role,
+      role, extraRoles,
       classId: classId ?? null,
       tokenHash,
       label,
@@ -100,7 +105,7 @@ export async function createJoinLink(db: PrismaClient, actor: Actor, input: unkn
       createdById: actor.profileId,
       createdAt: now,
     },
-    select: { id: true, label: true, role: true, expiresAt: true, maxUses: true },
+    select: { id: true, label: true, role: true, extraRoles: true, expiresAt: true, maxUses: true },
   });
   await recordAudit(db, {
     actorId: actor.profileId,
@@ -108,7 +113,7 @@ export async function createJoinLink(db: PrismaClient, actor: Actor, input: unkn
     action: "JOIN_LINK_CREATED",
     targetType: "JOIN_LINK",
     targetId: link.id,
-    metadata: { role, classId: classId ?? null, maxUses: maxUses ?? null },
+    metadata: { role, roles: roles.join(","), classId: classId ?? null, maxUses: maxUses ?? null },
     now,
   });
   return { ...link, token };
@@ -123,7 +128,7 @@ export async function listJoinLinks(db: PrismaClient, actor: Actor, tenantId: un
     select: {
       id: true,
       label: true,
-      role: true,
+      role: true, extraRoles: true,
       status: true,
       expiresAt: true,
       maxUses: true,
@@ -160,7 +165,7 @@ export async function revokeJoinLink(db: PrismaClient, actor: Actor, joinLinkId:
 
 export type JoinLinkPreview =
   | { state: "invalid" }
-  | { state: "valid"; tenantName: string; role: TenantRole; className: string | null };
+  | { state: "valid"; tenantName: string; role: TenantRole; extraRoles?: TenantRole[]; className: string | null };
 
 /**
  * What an unauthenticated visitor is shown before typing anything: the Markaz name and, if the
@@ -176,7 +181,7 @@ export async function previewJoinLink(db: PrismaClient, token: unknown, now = ne
     where: { tokenHash: hashInvitationToken(parsed.data) },
     select: {
       status: true,
-      role: true,
+      role: true, extraRoles: true,
       expiresAt: true,
       maxUses: true,
       useCount: true,
@@ -185,7 +190,7 @@ export async function previewJoinLink(db: PrismaClient, token: unknown, now = ne
     },
   });
   if (!link || !usable(link, now)) return { state: "invalid" };
-  return { state: "valid", tenantName: link.tenant.name, role: link.role, className: link.class?.name ?? null };
+  return { state: "valid", tenantName: link.tenant.name, role: link.role, ...(link.extraRoles.length ? { extraRoles: link.extraRoles } : {}), className: link.class?.name ?? null };
 }
 
 function usable(
@@ -222,11 +227,15 @@ export async function redeemJoinLink(
 
   const link = await db.joinLink.findUnique({
     where: { tokenHash: hashInvitationToken(token.data) },
-    select: { id: true, tenantId: true, role: true, classId: true, status: true, expiresAt: true, maxUses: true, useCount: true, createdById: true },
+    select: { id: true, tenantId: true, role: true, extraRoles: true, classId: true, status: true, expiresAt: true, maxUses: true, useCount: true, createdById: true },
   });
   // Unknown, revoked, expired and exhausted are all reported the same way.
   if (!link || !usable(link, now)) throw new DomainError("expired");
   // A student is the only role with a student account, so only a student supplies these.
+  if (link.extraRoles.length) {
+    const issuer = await loadActor(db, link.createdById);
+    if (!issuer || ![link.role, ...link.extraRoles].every(r => joinLinkRoles(issuer, link.tenantId).includes(r))) throw new DomainError("expired");
+  }
   const isStudent = link.role === "STUDENT";
   if (isStudent && (!details.data.gender || !details.data.dateOfBirth)) throw new DomainError("invalid_input");
 
@@ -280,7 +289,9 @@ export async function redeemJoinLink(
         },
       });
     }
-    await activateMembership(tx, link.tenantId, input.profileId, link.role);
+    for (const role of [...link.extraRoles, link.role]) {
+      await activateMembership(tx, link.tenantId, input.profileId, role);
+    }
 
     if (!already) {
       await tx.joinLinkUse.create({
@@ -292,7 +303,7 @@ export async function redeemJoinLink(
         action: "JOIN_LINK_REDEEMED",
         targetType: "JOIN_LINK",
         targetId: link.id,
-        metadata: { role: link.role },
+        metadata: { role: link.role, roles: [link.role, ...link.extraRoles].join(",") },
         now,
       });
     }

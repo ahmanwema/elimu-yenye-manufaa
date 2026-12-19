@@ -303,9 +303,9 @@ export const en = {
     withdraw: "Withdraw",
   },
   markaz: {
-    joinLinkRole: "Who is this link for?",
+    joinLinkRole: "Select one or more roles",
     joinLinksHeading: "Join links",
-    joinLinksNote: "One link many students can use, for sharing on WhatsApp. It creates accounts, so give it an expiry and a limit, and cancel it when you are done.",
+    joinLinksNote: "Each person receives all selected roles. Share staff links privately with one person. Finance Officers study free in this Markaz.",
     joinLinkLabel: "What is this link for?",
     joinLinkClass: "Course (optional)",
     joinLinkNoClass: "Markaz only - no course",
