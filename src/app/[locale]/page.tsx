@@ -88,36 +88,17 @@ async function Dashboard({ locale, dict, actor }: { locale: Locale; dict: Dictio
   const isTeacher = actor.memberships.some((m) => m.status === "ACTIVE" && m.role === "TEACHER");
   const isParent = profile?.parentAccount != null;
   const greeting = profile?.displayName ? format(d.greeting, { name: profile.displayName }) : d.greetingNoName;
-  const links = buildNav(actor, locale).filter(i => i.key !== "home");
-  const showQuickLinks = !isTeacher && !isStudent && (!isParent || links.length > 1);
-  const live = links.find(i => i.key === "live");
+  const live = buildNav(actor, locale).find(i => i.key === "live");
   const studentData = isStudent ? await loadStudentData(actor, new Date()) : null;
   // Order: teaching, own learning, children. Each later block gets a divider.
   return (
     <>
-      <div className="classic-only">
-        <h1>{greeting}</h1>
-      {showQuickLinks ? (
-        <>
-          <p className="muted">{d.quickLinksNote}</p>
-          <h2 className="section-title">{d.quickLinksHeading}</h2>
-          <div className="card-grid">
-            {links.map((item) => (
-              <a key={item.key} href={item.href} className="card card-interactive quick-link">
-                <Icon name={item.key} size={28} />
-                <span>{dict.nav.items[item.key]}</span>
-              </a>
-            ))}
-          </div>
-        </>
-      ) : null}
-      </div>
-      <div className="home-banner grid-only">
+      <div className="home-banner">
         <div><small>{d.quickLinksHeading}</small><h1>{greeting}</h1></div>
         {live ? <a className="button button-primary" href={live.href}><Icon name="live" />{dict.nav.items.live}</a> : null}
       </div>
       <div className={isTeacher ? "home-sections " + styles.teaching : "home-sections"}>
-        <div className="grid-only launcher-slot"><Launcher actor={actor} locale={locale} dict={dict} student={isStudent} parent={isParent} studyClasses={studentData?.myClasses.map(({overview: {class: c}}) => ({name:c.name,href:`/${locale}/markaz/${c.tenantId}/classes/${c.id}#schedule`})) ?? []} /></div>
+        <div className="launcher-slot"><Launcher actor={actor} locale={locale} dict={dict} student={isStudent} parent={isParent} studyClasses={studentData?.myClasses.map(({overview: {class: c}}) => ({name:c.name,href:`/${locale}/markaz/${c.tenantId}/classes/${c.id}#schedule`})) ?? []} /></div>
         {isTeacher ? <TeacherHome locale={locale} dict={dict} actor={actor} /> : null}
       </div>
       {isTeacher && isStudent ? <h2 className="section-title section-divider">{dict.teacherDashboard.studentSectionHeading}</h2> : null}

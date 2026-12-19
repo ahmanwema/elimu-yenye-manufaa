@@ -244,7 +244,6 @@ function TeacherHalaqa({
           labels={labels}
           surahHeading={surahHeading}
           busy={busy}
-          onBack={() => setFocusId(null)}
           refresh={refresh}
           onRelease={() => changeReader(focused, true)}
         />
@@ -310,7 +309,6 @@ function FocusView({
   labels,
   surahHeading,
   busy,
-  onBack,
   refresh,
   onRelease,
 }: {
@@ -321,7 +319,6 @@ function FocusView({
   labels: Strings;
   surahHeading: string;
   busy: boolean;
-  onBack: () => void;
   refresh: () => Promise<void>;
   onRelease: () => Promise<void>;
 }) {
@@ -401,7 +398,6 @@ function FocusView({
   return (
     <section className="halaqa-focus" aria-label={fill(labels.attend, { name })}>
       <div className="halaqa-focus-head">
-        <button type="button" className="button button-secondary button-sm classic-only" disabled={busy} onClick={onBack}>{labels.back}</button>
 
         <strong aria-live="polite">{name}</strong>
         <span className={`halaqa-dot${student.present ? " is-on" : ""}`} title={student.present ? labels.present : labels.away} />
