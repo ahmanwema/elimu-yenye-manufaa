@@ -1,3 +1,5 @@
+import { ClassBooks } from "../../../../live/class-books";
+import { listClassBooks } from "@/server/services/lesson-materials";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -97,12 +99,13 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
 
   const now = new Date();
   const ended = view.sessions.filter((s) => s.status === "ENDED").slice(0, 5);
-  const [activeTeachers, roster, attendanceBySession, chat, myAttendance] = await Promise.all([
+  const [activeTeachers, roster, attendanceBySession, chat, myAttendance, books] = await Promise.all([
     view.staff ? listActiveTeachers(db, actor, cls.tenantId) : null,
     view.staff && canManageEnrollment(actor, ctx) ? listStudentRoster(db, actor, cls.tenantId).catch(() => null) : null,
     Promise.all(ended.map(async (s) => (canReadSessionAttendance(actor, sessionCtx(s.substituteProfileId)) ? { session: s, rows: await listSessionAttendance(db, actor, s.id) } : null))),
     view.staff || studentAccess ? listClassChatHistory(db, actor, cls.id) : null,
     view.staff ? null : listMyAttendance(db, actor),
+    active && cls.kind === "GENERAL" && canCreateSession(actor, ctx) ? listClassBooks(db, actor, cls.id) : null,
   ]);
   const activeTeacherIds = new Set((activeTeachers ?? []).map((t) => t.profileId));
   const name = (n: string | null | undefined) => n ?? dict.markaz.unnamed;
@@ -136,6 +139,16 @@ async function ClassBody({ params }: { params: PageProps<"/[locale]/markaz/[tena
       </div>
       <h1 className="page-title">{cls.name}</h1>
       {cls.description ? <p className="muted">{cls.description}</p> : null}
+      {books ? (
+        <ClassBooks
+          locale={locale}
+          dict={dict}
+          cls={{ classId: cls.id, className: cls.name, tenantId: cls.tenantId, timezone: cls.timezone }}
+          books={books}
+          today={today}
+          inCourse
+        />
+      ) : null}
       {canCreateSession(actor, ctx) ? (
         <p>
           <a className="button button-secondary" href={`/${locale}/markaz/${cls.tenantId}/classes/${cls.id}/materials`}>

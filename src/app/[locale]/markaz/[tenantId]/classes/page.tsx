@@ -109,6 +109,11 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
                         : format(l.seatsUnlimited, { taken: c._count.enrollments })}
                     </span>
                   </p>
+                  {mayStart(c) && c.kind === "GENERAL" ? (
+                    <a className="button button-secondary button-sm" href={"/"+locale+"/markaz/"+tenant.id+"/classes/"+c.id+"#class-books"}>
+                      {dict.materials.listHeading}
+                    </a>
+                  ) : null}
                   {mayStart(c) ? (
                     // A164: starting goes through the class's books on the Live page.
                     <a className="button button-primary button-sm" href={`/${locale}/live?class=${c.id}`}>
@@ -130,7 +135,6 @@ async function ClassesBody({ params }: { params: PageProps<"/[locale]/markaz/[te
           ) : (
             <ActionForm action={createClassAction} submitLabel={l.createClass} pendingLabel={dict.common.loading} messages={dict.results}>
               <input type="hidden" name="tenantId" value={tenant.id} />
-              {/* A172: a course is a subject (from the list) and one book. */}
               <SubjectField id="subject" labels={l} />
               <label htmlFor="className">{l.className}</label>
               <input id="className" name="name" maxLength={200} required />

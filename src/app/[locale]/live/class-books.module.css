@@ -1,0 +1,49 @@
+.shelf {
+  margin-block: 1.25rem 2rem;
+  scroll-margin-block-start: 6rem;
+}
+.shelf h2 { font-size: clamp(1.1rem, 3vw, 1.4rem); margin-block: 0 1rem; }
+.books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  align-items: stretch;
+  gap: 1rem;
+}
+.books > button, .books > a {
+  min-inline-size: 0;
+  border-radius: 1rem;
+  padding: .75rem;
+  gap: .5rem;
+  overflow-wrap: anywhere;
+}
+.books img {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: .55rem;
+  margin: 0;
+}
+.books :global(.start-lesson-name) { font-size: 1rem; }
+.books .upload {
+  align-content:center;
+  justify-items:center;
+  text-align:center;
+  min-block-size: 10rem;
+  background: color-mix(in srgb,var(--accent-success) 8%,var(--surface-raised));
+  border: 2px dashed color-mix(in srgb,var(--accent-success) 65%,var(--border));
+  color:var(--text-primary);
+}
+.plus {
+  display:grid;
+  place-items:center;
+  inline-size:3.3rem;
+  block-size:3.3rem;
+  border-radius:1rem;
+  font:500 2rem/1 system-ui;
+  background:var(--accent-primary);
+  color:var(--text-on-accent);
+}
+@media(max-width: 600px) {
+  .books {grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+  .books > button,.books > a {padding:.55rem}
+  .books :global(.start-lesson-name) {font-size:.92rem}
+}

@@ -1,3 +1,4 @@
+import { ClassBooks } from "./class-books";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -6,7 +7,7 @@ import { format } from "@/i18n/dictionaries";
 import { getDictionary, getLocale } from "@/i18n/server";
 import { getCurrentActor } from "@/server/auth";
 import { getDb } from "@/server/db";
-import { getLiveHub, type StartableClass } from "@/server/services/live-hub";
+import { getLiveHub } from "@/server/services/live-hub";
 import { listClassBooks } from "@/server/services/lesson-materials";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/config";
@@ -126,46 +127,6 @@ async function LiveHubBody({ searchParams }: { searchParams: PageProps<"/[locale
         courses
       )}
     </div>
-  );
-}
-
-/**
- * A164: the books of one class as cards (owner request 2026-11-30). A book opens the "start now /
- * plan a lesson" window for a lesson about it; its board then opens where the class stopped. A
- * blank board and a link to the preparation page sit beside them. Covers are shown here only:
- * this list is for the class's teaching staff (listClassBooks re-authorizes).
- */
-function ClassBooks({ locale, dict, cls, books, today }: { locale: Locale; dict: Dictionary; cls: StartableClass; books: Awaited<ReturnType<typeof listClassBooks>>; today: string }) {
-  const h = dict.live.hub;
-  const common = { locale, dict, classId: cls.classId, tenantId: cls.tenantId, className: cls.className, timezoneSet: cls.timezone !== null, today };
-  return (
-    <section aria-labelledby="class-books">
-      <p>
-        <a href={`/${locale}/live`}>{h.allClasses}</a>
-      </p>
-      <h2 id="class-books">{format(h.chooseBook, { class: cls.className })}</h2>
-      {books.length === 0 ? <p className="muted">{h.noBooks}</p> : null}
-      <div className="start-lesson-grid book-grid">
-        {books.map((b) => (
-          <StartLessonButton
-            key={b.id}
-            {...common}
-            materialId={b.id}
-            cover={b.coverPageId ? `/api/lesson-pages/${b.coverPageId}` : null}
-            label={b.title}
-            sublabel={b.lastPage ? format(h.bookAt, { page: String(b.lastPage), total: String(b.pageCount) }) : format(h.bookNew, { total: String(b.pageCount) })}
-            title={`${cls.className} · ${b.title}`}
-            note={format(h.opensAt, { page: String(b.lastPage ?? 1) })}
-            buttonClass="start-lesson-button book-card"
-          />
-        ))}
-        <StartLessonButton {...common} label={h.blankBoard} sublabel={h.blankBoardSub} title={`${cls.className} · ${h.blankBoard}`} buttonClass="start-lesson-button book-card book-card-plain" />
-        <a className="start-lesson-button book-card book-card-plain" href={`/${locale}/markaz/${cls.tenantId}/classes/${cls.classId}/materials`}>
-          <span className="start-lesson-name">{h.uploadBook}</span>
-          <span className="start-lesson-sub">{h.uploadBookSub}</span>
-        </a>
-      </div>
-    </section>
   );
 }
 
