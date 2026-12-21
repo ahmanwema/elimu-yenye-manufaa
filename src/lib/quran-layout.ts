@@ -158,14 +158,31 @@ export function mushafPaletteRule(family: string): string {
 /** One ayah of a recitation: its time span and its words' spans ([word, fromMs, toMs]). */
 export type VerseTiming = { fromMs: number; toMs: number; segments: number[][] };
 
-/** The time window of a piece in the surah's recitation file, from the word timings. */
+/**
+ * The time window of a piece in the surah's recitation file, from the word timings. The timings
+ * sometimes leave a word out (Minshawi's 65:1 has no word 24); such a word then starts where the
+ * nearest timed word before it in the ayah ends, and ends where the nearest timed word after it
+ * starts, falling back to the ayah's own start or end.
+ */
 export function pieceWindow(byVerse: Map<number, VerseTiming>, start: WordRef, end: WordRef, wordsIn: (v: number) => number): { startMs: number; endMs: number } | null {
   const s = byVerse.get(start.verse);
   const e = byVerse.get(end.verse);
   if (!s || !e) return null;
   const seg = (t: VerseTiming, word: number) => t.segments.find((x) => x[0] === word);
-  const startMs = start.word === 1 ? s.fromMs : seg(s, start.word)?.[1];
-  const endMs = end.word >= wordsIn(end.verse) ? e.toMs : seg(e, end.word)?.[2];
+  const startOf = (t: VerseTiming, word: number): number => {
+    const own = seg(t, word);
+    if (own) return own[1];
+    const before = t.segments.filter((x) => x[0] < word).sort((a, b) => b[0] - a[0])[0];
+    return before ? before[2] : t.fromMs;
+  };
+  const endOf = (t: VerseTiming, word: number): number => {
+    const own = seg(t, word);
+    if (own) return own[2];
+    const after = t.segments.filter((x) => x[0] > word).sort((a, b) => a[0] - b[0])[0];
+    return after ? after[1] : t.toMs;
+  };
+  const startMs = start.word === 1 ? s.fromMs : startOf(s, start.word);
+  const endMs = end.word >= wordsIn(end.verse) ? e.toMs : endOf(e, end.word);
   if (startMs === undefined || endMs === undefined || !(endMs > startMs)) return null;
   return { startMs: Math.round(startMs), endMs: Math.round(endMs) };
 }

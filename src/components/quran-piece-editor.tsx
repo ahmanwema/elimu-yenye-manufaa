@@ -133,13 +133,14 @@ export function QuranPieceEditor({
     }
   };
 
-  const run = async (fn: () => Promise<{ status: string; code?: string } | null>, after?: () => void) => {
+  const run = async (fn: () => Promise<{ status: string; code?: string } | null>, after?: () => void, invalidState?: string) => {
     setBusy(true);
     setMessage(null);
     const res = await fn().catch(() => null);
     setBusy(false);
     if (!res || res.status !== "ok") {
-      setMessage({ text: res && "code" in res && res.code ? results[res.code as keyof typeof results] : results.error, error: true });
+      const code = res && "code" in res ? res.code : undefined;
+      setMessage({ text: code === "invalid_state" && invalidState ? invalidState : code ? results[code as keyof typeof results] : results.error, error: true });
       return;
     }
     after?.();
@@ -171,6 +172,7 @@ export function QuranPieceEditor({
         setEnd(null);
         setText("");
       },
+      ed.qf ? strings.timingGap : undefined,
     );
 
   const upload = async (pieceId: string, file: File) => {

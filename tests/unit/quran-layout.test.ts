@@ -9,9 +9,11 @@ import {
   mushafPaletteRule,
   parseVerseKey,
   pieceGaps,
+  pieceWindow,
   stripTajweedMarkup,
   unassigned,
   type LayoutWord,
+  type VerseTiming,
 } from "@/lib/quran-layout";
 
 // Stage Q1 (A168): the lines of a Mus-haf page. Lines that hold no word are surah headings;
@@ -137,5 +139,38 @@ describe("pieceGaps", () => {
       { start: { verse: 3, word: 1 }, end: { verse: 3, word: 2 } },
     ]);
     expect(pieceGaps([piece(2, 1, 3, 2)], w, 3)).toEqual([{ start: { verse: 1, word: 1 }, end: { verse: 1, word: 3 } }]);
+  });
+});
+
+describe("pieceWindow", () => {
+  // Minshawi's 65:1 as synced from Quran Foundation: word 24 has no timing.
+  const v1: VerseTiming = { fromMs: 0, toMs: 49400, segments: [[22, 30010, 31992], [23, 31992, 33040], [25, 33060, 35560], [26, 35560, 36190], [41, 48180, 49085]] };
+  const timings = new Map([[1, v1]]);
+  const words = () => 41;
+  const ref = (word: number) => ({ verse: 1, word });
+
+  it("uses the words' own timings when they are there", () => {
+    expect(pieceWindow(timings, ref(22), ref(23), words)).toEqual({ startMs: 30010, endMs: 33040 });
+  });
+
+  it("starts an untimed word where the timed word before it ends", () => {
+    expect(pieceWindow(timings, ref(24), ref(26), words)).toEqual({ startMs: 33040, endMs: 36190 });
+  });
+
+  it("ends an untimed word where the timed word after it starts", () => {
+    expect(pieceWindow(timings, ref(22), ref(24), words)).toEqual({ startMs: 30010, endMs: 33060 });
+  });
+
+  it("falls back to the ayah's own start and end", () => {
+    const sparse = new Map([[1, { fromMs: 100, toMs: 900, segments: [[3, 400, 500]] }]]);
+    expect(pieceWindow(sparse, ref(2), ref(3), () => 5)).toEqual({ startMs: 100, endMs: 500 });
+    expect(pieceWindow(sparse, ref(3), ref(4), () => 5)).toEqual({ startMs: 400, endMs: 900 });
+  });
+
+  it("refuses an ayah with no timings or an empty window", () => {
+    expect(pieceWindow(timings, { verse: 2, word: 1 }, { verse: 2, word: 3 }, words)).toBeNull();
+    expect(pieceWindow(timings, ref(24), ref(24), words)).toEqual({ startMs: 33040, endMs: 33060 });
+    // Word 2 squeezed to nothing between its neighbours.
+    expect(pieceWindow(new Map([[1, { fromMs: 0, toMs: 10, segments: [[1, 0, 5], [3, 5, 10]] }]]), ref(2), ref(2), () => 3)).toBeNull();
   });
 });

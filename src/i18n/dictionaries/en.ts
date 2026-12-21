@@ -925,6 +925,7 @@ export const en = {
       text: "Text of the piece",
       add: "＋ Add the piece",
       adding: "Adding…",
+      timingGap: "The reciter's word timings do not cover this stretch, so it cannot be cut. Choose a different end word.",
       fill: "Fill the rest: one piece per ayah",
       copyTitle: "Copy pieces from another reciter",
       copyNote: "Each piece's words and text are copied; the cut times come from this reciter's own recording. A surah that already has pieces for this reciter is skipped. Listen to the pieces after copying.",

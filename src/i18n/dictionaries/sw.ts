@@ -926,6 +926,7 @@ export const sw: Dictionary = {
       text: "Maandishi ya kipande",
       add: "＋ Ongeza kipande",
       adding: "Inaongeza…",
+      timingGap: "Muda wa maneno wa qari huyu haupo kwa sehemu hii, kwa hiyo haiwezi kukatwa. Chagua neno jingine la mwisho.",
       fill: "Jaza vilivyobaki: kipande kimoja kwa kila aya",
       copyTitle: "Nakili vipande kutoka kwa qari mwingine",
       copyNote: "Maneno na maandishi ya kila kipande yananakiliwa; muda wa kukata unahesabiwa kutoka sauti ya qari huyu mwenyewe. Sura ambayo tayari ina vipande vya qari huyu inarukwa. Sikiliza vipande baada ya kunakili.",
